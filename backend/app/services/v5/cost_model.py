@@ -1,4 +1,7 @@
+import logging
 from decimal import Decimal
+
+logger = logging.getLogger(__name__)
 
 # Prices per 1M tokens in USD
 LLM_PRICES = {
@@ -44,11 +47,24 @@ LLM_PRICES = {
     },
 }
 
+# Counter of calls billed at an unknown rate, exported for monitoring. A rising
+# value means the price table has drifted behind the models actually in use and
+# revenue is being under-reported.
+unpriced_model_calls = 0
 
-def estimate_cost(model: str | None, usage: dict) -> Decimal:
-    """Estimate the cost of a model invocation given its usage stats."""
+
+def estimate_cost(model: str | None, usage: dict) -> Decimal | None:
+    """Estimate the cost of a model invocation, or None if the model is unpriced.
+
+    None and Decimal("0.0") are deliberately different answers: None means the
+    price is *unknown*, zero means the call was *free*. Conflating them is how a
+    pricing model quietly drifts away from reality — every self-hosted or
+    non-OpenAI model would bill at zero and nobody would notice.
+    """
+    global unpriced_model_calls
+
     if not model:
-        return Decimal("0.0")
+        return None
 
     prompt_tokens = usage.get("prompt_tokens", 0) or 0
     completion_tokens = usage.get("completion_tokens", 0) or 0
@@ -57,15 +73,26 @@ def estimate_cost(model: str | None, usage: dict) -> Decimal:
     # Normalize model name for lookup
     clean_model = model.split("/")[-1].lower()
 
-    # Find matching price info
-    price_info = None
-    for pattern, prices in LLM_PRICES.items():
-        if pattern in clean_model:
-            price_info = prices
-            break
+    # Exact match first, then longest matching prefix. Longest-first makes
+    # "gpt-4o-mini" winning over "gpt-4o" a property of the algorithm rather
+    # than of dict insertion order.
+    price_info = LLM_PRICES.get(clean_model) or next(
+        (
+            prices
+            for pattern, prices in sorted(LLM_PRICES.items(), key=lambda kv: -len(kv[0]))
+            if clean_model.startswith(pattern)
+        ),
+        None,
+    )
 
     if not price_info:
-        return Decimal("0.0")
+        unpriced_model_calls += 1
+        logger.error(
+            "No price is configured for model '%s'; cost recorded as unknown. "
+            "Add it to LLM_PRICES or billing will under-report.",
+            model,
+        )
+        return None
 
     # Calculate uncached input vs cached input
     uncached_input = max(0, prompt_tokens - cached_tokens)
@@ -76,3 +103,14 @@ def estimate_cost(model: str | None, usage: dict) -> Decimal:
 
     total_cost = (input_cost + cached_cost + output_cost) / Decimal("1000000")
     return total_cost
+
+
+def estimate_cost_or_zero(model: str | None, usage: dict) -> float:
+    """Cost as a float for running totals, treating an unpriced model as zero.
+
+    Only for accumulators that have no way to represent "unknown". The ERROR and
+    the counter have already fired inside `estimate_cost`, so the gap is visible
+    even though this particular number cannot express it.
+    """
+    cost = estimate_cost(model, usage)
+    return float(cost) if cost is not None else 0.0

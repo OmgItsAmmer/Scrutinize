@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import threading
 import time
 import uuid
@@ -16,7 +17,7 @@ from langsmith import traceable
 
 from app.core.config import Settings
 from app.services.v4.run_budget import RunBudget, BudgetExceededError
-from app.services.v5.cost_model import estimate_cost
+from app.services.v5.cost_model import estimate_cost_or_zero
 from app.models.file import FileModality
 from app.schemas.search import SearchSource
 from app.schemas.v2.project import ProjectContext
@@ -422,7 +423,7 @@ class GateAction(SingleStepAction):
         if gate_res.llm_call:
             llm_calls += 1
             input_tokens += gate_res.llm_call.prompt_tokens
-            cost_usd += float(estimate_cost(gate_res.llm_call.model_name, {
+            cost_usd += (estimate_cost_or_zero(gate_res.llm_call.model_name, {
                 "prompt_tokens": gate_res.llm_call.prompt_tokens,
                 "completion_tokens": gate_res.llm_call.completion_tokens,
                 "cached_tokens": gate_res.llm_call.cached_tokens,
@@ -482,7 +483,7 @@ class RewriteAction(SingleStepAction):
         if rewritten.llm_call:
             llm_calls += 1
             input_tokens += rewritten.llm_call.prompt_tokens
-            cost_usd += float(estimate_cost(rewritten.llm_call.model_name, {
+            cost_usd += (estimate_cost_or_zero(rewritten.llm_call.model_name, {
                 "prompt_tokens": rewritten.llm_call.prompt_tokens,
                 "completion_tokens": rewritten.llm_call.completion_tokens,
                 "cached_tokens": rewritten.llm_call.cached_tokens,
@@ -625,7 +626,7 @@ class RetrieveAction(SingleStepAction):
             except Exception:
                 num_tokens = len(rewritten_text) // 4
             
-            embedding_cost = float(estimate_cost(self.settings.embedding_model, {
+            embedding_cost = (estimate_cost_or_zero(self.settings.embedding_model, {
                 "prompt_tokens": num_tokens,
                 "completion_tokens": 0,
                 "cached_tokens": 0,
@@ -811,7 +812,7 @@ class SynthesizeAction(SingleStepAction):
                 if llm_call:
                     llm_calls += 1
                     input_tokens += llm_call.prompt_tokens
-                    cost_usd += float(estimate_cost(llm_call.model_name, {
+                    cost_usd += (estimate_cost_or_zero(llm_call.model_name, {
                         "prompt_tokens": llm_call.prompt_tokens,
                         "completion_tokens": llm_call.completion_tokens,
                         "cached_tokens": llm_call.cached_tokens,
@@ -828,7 +829,7 @@ class SynthesizeAction(SingleStepAction):
                 if llm_call:
                     llm_calls += 1
                     input_tokens += llm_call.prompt_tokens
-                    cost_usd += float(estimate_cost(llm_call.model_name, {
+                    cost_usd += (estimate_cost_or_zero(llm_call.model_name, {
                         "prompt_tokens": llm_call.prompt_tokens,
                         "completion_tokens": llm_call.completion_tokens,
                         "cached_tokens": llm_call.cached_tokens,
@@ -891,7 +892,7 @@ class SynthesizeAction(SingleStepAction):
             if llm_call:
                 llm_calls += 1
                 input_tokens += llm_call.prompt_tokens
-                cost_usd += float(estimate_cost(llm_call.model_name, {
+                cost_usd += (estimate_cost_or_zero(llm_call.model_name, {
                     "prompt_tokens": llm_call.prompt_tokens,
                     "completion_tokens": llm_call.completion_tokens,
                     "cached_tokens": llm_call.cached_tokens,
@@ -1124,7 +1125,7 @@ class SynthesizeAction(SingleStepAction):
             
             llm_calls += 1
             input_tokens += prompt_tokens_est
-            cost_usd += float(estimate_cost(model_name, {
+            cost_usd += (estimate_cost_or_zero(model_name, {
                 "prompt_tokens": prompt_tokens_est,
                 "completion_tokens": completion_tokens_est,
                 "cached_tokens": 0,
@@ -1380,7 +1381,7 @@ class AssessEvidenceAction(SingleStepAction):
         if assessment.llm_call:
             llm_calls += 1
             input_tokens += assessment.llm_call.prompt_tokens
-            cost_usd += float(estimate_cost(assessment.llm_call.model_name, {
+            cost_usd += (estimate_cost_or_zero(assessment.llm_call.model_name, {
                 "prompt_tokens": assessment.llm_call.prompt_tokens,
                 "completion_tokens": assessment.llm_call.completion_tokens,
                 "cached_tokens": assessment.llm_call.cached_tokens,
@@ -1472,7 +1473,7 @@ class VerifyAndEvaluateAction(SingleStepAction):
             if result.llm_call:
                 llm_calls += 1
                 input_tokens += result.llm_call.prompt_tokens
-                cost_usd += float(estimate_cost(result.llm_call.model_name, {
+                cost_usd += (estimate_cost_or_zero(result.llm_call.model_name, {
                     "prompt_tokens": result.llm_call.prompt_tokens,
                     "completion_tokens": result.llm_call.completion_tokens,
                     "cached_tokens": result.llm_call.cached_tokens,
@@ -1588,7 +1589,7 @@ class DecisionAction(SingleStepAction):
         if decision.llm_call:
             llm_calls += 1
             input_tokens += decision.llm_call.prompt_tokens
-            cost_usd += float(estimate_cost(decision.llm_call.model_name, {
+            cost_usd += (estimate_cost_or_zero(decision.llm_call.model_name, {
                 "prompt_tokens": decision.llm_call.prompt_tokens,
                 "completion_tokens": decision.llm_call.completion_tokens,
                 "cached_tokens": decision.llm_call.cached_tokens,

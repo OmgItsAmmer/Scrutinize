@@ -158,6 +158,26 @@ class Settings(BaseSettings):
     run_budget_max_input_tokens: int = 200_000
     run_budget_max_cost_usd: float = 10.0
 
+    # V1 agent loop. The model was previously chosen by a `hasattr` sniff for a
+    # field that did not exist, so every run silently fell through to a string
+    # literal. A real field makes a misconfiguration visible instead.
+    agent_model: str = "gpt-4o-mini"
+    agent_model_fallback: str = "gpt-4o"
+    agent_model_allowlist: list[str] = [
+        "gpt-4o-mini",
+        "gpt-4o",
+        "gpt-4-turbo",
+    ]
+
+    # Agent ceilings are far tighter than the RAG ones above. A RAG run is one
+    # question answered once; an agent run is a loop the model steers, so an
+    # unbounded one is a runaway bill rather than a slow answer. A single turn
+    # costing dollars is a bug, not a feature.
+    agent_budget_max_llm_calls: int = 8
+    agent_budget_max_tools: int = 12
+    agent_budget_max_input_tokens: int = 120_000
+    agent_budget_max_cost_usd: float = 0.25
+
     # MCP Configurations
     mcp_pdf_server_enabled: bool = True
 

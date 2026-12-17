@@ -45,18 +45,31 @@ class LocalLlmClient(BaseLlmClient):
     def generate(
         self,
         model: str,
-        system: str,
-        user: str,
+        system: str | None = None,
+        user: str | None = None,
         *,
+        messages: list[dict] | None = None,
         json_mode: bool = False,
         tools: list[dict] | None = None,
     ) -> LlmResponse:
         start_time = time.perf_counter()
 
-        messages = []
-        if system.strip():
-            messages.append({"role": "system", "content": system.strip()})
-        messages.append({"role": "user", "content": user.strip()})
+        if messages is not None:
+            messages = list(messages)
+            system = next(
+                (str(m.get("content") or "") for m in messages if m.get("role") == "system"), ""
+            )
+            user = next(
+                (str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "user"),
+                "",
+            )
+        else:
+            system = system or ""
+            user = user or ""
+            messages = []
+            if system.strip():
+                messages.append({"role": "system", "content": system.strip()})
+            messages.append({"role": "user", "content": user.strip()})
 
         payload: dict[str, Any] = {
             "model": model,

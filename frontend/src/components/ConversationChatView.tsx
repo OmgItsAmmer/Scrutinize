@@ -137,7 +137,13 @@ function MessageBubble({
     );
   }
 
-  if (!displayText.trim() && !streaming) {
+  // Previously this hid ANY completed assistant message with empty text —
+  // including a response that only produced tool_calls/citations with no
+  // synthesized text, and a failed message with no content. Both cases left
+  // the "thinking" indicator finishing with nothing visibly rendered, even
+  // though the message was correctly appended to state. Only suppress the
+  // bubble when there is genuinely nothing to show.
+  if (!displayText.trim() && !streaming && sources.length === 0 && message.status !== "failed") {
     return null;
   }
 
@@ -221,7 +227,7 @@ export function ConversationChatView({ scope }: { scope: ConversationScope }) {
   const [sources, setSources] = useState<ConversationSource[]>([]);
   const [uploading, setUploading] = useState(false);
   const [agentOutputs, setAgentOutputs] = useState<AgentOutput[]>([]);
-  const [, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeSource, setActiveSource] = useState<{ source: SearchSource; index: number } | null>(null);
   const [debugMessageId, setDebugMessageId] = useState<string | null>(null);
@@ -563,6 +569,11 @@ export function ConversationChatView({ scope }: { scope: ConversationScope }) {
       >
         <div className="mx-auto w-full max-w-3xl">
           {attachmentChips}
+          {error && !loading && (
+            <div className="mb-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-400">
+              {error}
+            </div>
+          )}
           <ThinkingPanel outputs={agentOutputs} loading={loading} />
           <div className="pt-2">
             <ChatInput {...inputProps} />

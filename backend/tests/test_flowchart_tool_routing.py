@@ -9,7 +9,7 @@ class FakeGateClient:
         self.content = content
         self.system = ""
 
-    def generate(self, model, system, user, *, json_mode=False, tools=None):
+    def generate(self, model, system=None, user=None, *, messages=None, json_mode=False, tools=None):
         from app.services.v2.llm_clients.base import LlmResponse
 
         self.system = system

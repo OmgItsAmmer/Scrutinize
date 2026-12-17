@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { useApp } from "../context/AppContext";
 import { IconCopy, IconEye, IconEyeOff } from "./icons";
+import { CustomToolsView } from "./CustomToolsView";
 
 export function ProjectSettingsView() {
   const { state, updateSettings } = useApp();
   const [showKeys, setShowKeys] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<"api" | "client" | null>(null);
+  const [copiedKey, setCopiedKey] = useState<"api" | "client" | "id" | null>(null);
 
   // States for prompt overrides
   const [gatePrompt, setGatePrompt] = useState("");
@@ -30,7 +31,7 @@ export function ProjectSettingsView() {
     }
   }, [state.project?.settings]);
 
-  const handleCopy = (text: string, type: "api" | "client") => {
+  const handleCopy = (text: string, type: "api" | "client" | "id") => {
     navigator.clipboard.writeText(text);
     setCopiedKey(type);
     setTimeout(() => setCopiedKey(null), 2000);
@@ -66,23 +67,23 @@ export function ProjectSettingsView() {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-zinc-50/50 p-6 lg:p-8">
-      <div className="mx-auto w-full max-w-6xl space-y-8">
+      <div className="mx-auto w-full max-w-6xl space-y-10">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900">Project Settings</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Manage your project API keys and customize agent prompts.
+            Manage your project API keys, custom tool definitions, and agent prompts.
           </p>
         </div>
 
-        <div className="max-w-3xl">
+        <div className="space-y-10">
           {/* API Keys Card */}
-          <div className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+          <div className="max-w-3xl flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
             <div>
               <div className="mb-4 flex items-start justify-between gap-4">
                 <div>
-                  <h2 className="text-base font-semibold text-zinc-900">API Keys</h2>
+                  <h2 className="text-base font-semibold text-zinc-900">Project Credentials</h2>
                   <p className="mt-1 text-xs text-zinc-500">
-                    Use these keys to authenticate external integrations or custom clients.
+                    Use these keys and project ID to authenticate external integrations or custom clients.
                   </p>
                 </div>
                 <button
@@ -95,8 +96,29 @@ export function ProjectSettingsView() {
               </div>
 
               <div className="space-y-4">
-                {/* Admin API Key */}
+                {/* Project ID */}
                 <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-700">Project ID (UUID)</label>
+                  <p className="text-[11px] text-zinc-500">
+                    Unique identifier for this project used in backend API endpoint paths.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-mono text-zinc-800 break-all select-all">
+                      {state.project.projectId}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(state.project!.projectId, "id")}
+                      className="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 shadow-sm transition hover:bg-zinc-50 hover:text-zinc-900"
+                    >
+                      <IconCopy className="h-3.5 w-3.5" />
+                      {copiedKey === "id" ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Admin API Key */}
+                <div className="space-y-1.5 pt-4 border-t border-zinc-100">
                   <label className="text-xs font-medium text-zinc-700">Admin API Key</label>
                   <p className="text-[11px] text-zinc-500">
                     Used for administrative actions (e.g. uploading media). Keep this secret!
@@ -106,6 +128,7 @@ export function ProjectSettingsView() {
                       {showKeys ? state.project.apiKey : "•".repeat(40)}
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleCopy(state.project!.apiKey, "api")}
                       className="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 shadow-sm transition hover:bg-zinc-50 hover:text-zinc-900"
                     >
@@ -119,13 +142,14 @@ export function ProjectSettingsView() {
                 <div className="space-y-1.5 pt-4 border-t border-zinc-100">
                   <label className="text-xs font-medium text-zinc-700">Public Client Key</label>
                   <p className="text-[11px] text-zinc-500">
-                    Used for read/search actions. Safe to embed in frontend applications.
+                    Safe to expose in web widgets for read-only search and chat dispatches.
                   </p>
                   <div className="flex items-center gap-2">
                     <div className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-mono text-zinc-800 break-all select-all">
                       {showKeys ? state.project.clientKey : "•".repeat(40)}
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleCopy(state.project!.clientKey, "client")}
                       className="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-700 shadow-sm transition hover:bg-zinc-50 hover:text-zinc-900"
                     >
@@ -137,7 +161,14 @@ export function ProjectSettingsView() {
               </div>
             </div>
           </div>
+
+          {/* Custom Tools Section */}
+          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
+            <CustomToolsView projectId={state.project.projectId} />
+          </div>
+
         </div>
+
 
         {/* LLM Prompts Card */}
         <form onSubmit={handleSavePrompts} className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm space-y-6">

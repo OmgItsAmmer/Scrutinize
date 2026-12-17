@@ -26,6 +26,12 @@ class PipelineRun(SQLModel, table=True):
     total_cost_usd: float | None = Field(default=None)
     total_tokens: int | None = Field(default=None)
     project_id: UUID | None = Field(default=None, foreign_key="projects.id", index=True)
+    # Caller-asserted identity of whoever this run was performed for. Under a
+    # single shared project, project_id is the same value for every run and
+    # cannot attribute a dollar to a shop; tenant_id is what makes per-tenant
+    # cost accounting possible at all.
+    tenant_id: str | None = Field(default=None, index=True)
+    external_user_id: str | None = Field(default=None)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

@@ -18,3 +18,8 @@ Thumbs.db
 *.log
 backend/.env
 frontend/.env
+
+# Root env file and screenshot/tool virtualenvs
+.env
+.venv*/
+backend/.venv*/

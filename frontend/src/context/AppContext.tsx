@@ -500,6 +500,7 @@ type AppContextValue = {
   fetchSettings: () => Promise<void>;
   openPdfDrawer: (payload: { url: string; title: string; filename: string }) => void;
   closePdfDrawer: () => void;
+  refreshHealth: () => Promise<void>;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -517,53 +518,49 @@ function formatError(error: unknown): string {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
+  const refreshHealth = useCallback(async () => {
+    const localDev = isLocalDevApi();
+    try {
+      const health = localDev ? await fetchHealth() : await fetchHealthWake();
+      dispatch({ type: "SET_HEALTH", health, error: null });
+    } catch (error) {
+      dispatch({
+        type: "SET_HEALTH",
+        health: null,
+        error: formatError(error),
+      });
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let retries = 0;
-    const MAX_WAKE_RETRIES = 12;
-    const localDev = isLocalDevApi();
+    let pollInterval: ReturnType<typeof setInterval> | undefined;
 
-    async function checkHealth() {
-      try {
-        const health = localDev ? await fetchHealth() : await fetchHealthWake();
-        if (!cancelled) {
-          dispatch({ type: "SET_HEALTH", health, error: null });
-        }
-        retries = 0;
-      } catch (error) {
-        if (!cancelled) {
-          dispatch({
-            type: "SET_HEALTH",
-            health: null,
-            error: formatError(error),
-          });
-          if (!localDev && retries < MAX_WAKE_RETRIES) {
-            retries += 1;
-            retryTimer = setTimeout(() => void checkHealth(), 5_000);
-          }
-        }
+    const runCheck = async () => {
+      if (!cancelled) {
+        await refreshHealth();
       }
-    }
+    };
+
+    void runCheck();
+    pollInterval = setInterval(() => {
+      void runCheck();
+    }, 10_000);
 
     function onVisibilityChange() {
-      if (localDev || document.visibilityState !== "visible") {
-        return;
+      if (document.visibilityState === "visible") {
+        void runCheck();
       }
-      void checkHealth();
     }
 
-    void checkHealth();
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       cancelled = true;
-      if (retryTimer) {
-        clearTimeout(retryTimer);
-      }
+      if (pollInterval) clearInterval(pollInterval);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
+  }, [refreshHealth]);
 
   useEffect(() => {
     const pendingJobs = state.upload.activeJobs.filter(
@@ -849,8 +846,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       fetchSettings,
       openPdfDrawer: (payload) => dispatch({ type: "OPEN_PDF_DRAWER", ...payload }),
       closePdfDrawer: () => dispatch({ type: "CLOSE_PDF_DRAWER" }),
+      refreshHealth,
     }),
-    [deleteLibraryFile, refreshLibrary, runSearch, state, uploadFilesHandler, login, completeAuthentication, logout, selectProject, clearProject, updateSettings, fetchSettings],
+    [deleteLibraryFile, refreshLibrary, runSearch, state, uploadFilesHandler, login, completeAuthentication, logout, selectProject, clearProject, updateSettings, fetchSettings, refreshHealth],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

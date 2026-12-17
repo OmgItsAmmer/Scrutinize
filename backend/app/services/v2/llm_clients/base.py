@@ -30,13 +30,24 @@ class BaseLlmClient(ABC):
     def generate(
         self,
         model: str,
-        system: str,
-        user: str,
+        system: Optional[str] = None,
+        user: Optional[str] = None,
         *,
+        messages: Optional[List[dict]] = None,
         json_mode: bool = False,
         tools: Optional[List[dict]] = None,
     ) -> LlmResponse:
-        """Generate a response given a system and user prompt."""
+        """Generate a response from either a system/user pair or a full message array.
+
+        ``messages`` takes precedence when supplied and is passed to the
+        provider untouched, which is what preserves the
+        ``assistant(tool_calls)`` → ``tool(tool_call_id=…)`` pairing that models
+        are trained on. Flattening that structure into prose measurably
+        degrades tool-calling accuracy, makes a second hop impossible, and
+        breaks prompt caching because the prefix changes every turn.
+
+        The system/user form is kept so the v2/v4 callers need no change.
+        """
         pass
 
     @abstractmethod

@@ -20,6 +20,15 @@ from app.services.v2.retrieval_utils import RetrievalStats
 logger = logging.getLogger(__name__)
 
 
+def _as_float(cost: object) -> float | None:
+    """Keep an unpriced model's cost NULL in the database rather than zero.
+
+    `cost_usd = 0.0` claims the call was free; NULL says we do not know what it
+    cost. Only the second is true for a model missing from the price table.
+    """
+    return float(cost) if cost is not None else None
+
+
 class PipelineLogger:
     """Helper class to log v2 search pipeline execution steps to a relational DB using unified tables."""
 
@@ -37,6 +46,8 @@ class PipelineLogger:
         modality_filter: FileModality | None,
         conversation_context: str | None,
         project_id: UUID | None = None,
+        tenant_id: str | None = None,
+        external_user_id: str | None = None,
     ) -> UUID | None:
         try:
             with self._db() as session:
@@ -46,6 +57,8 @@ class PipelineLogger:
                     conversation_context=conversation_context,
                     start_time=datetime.now(UTC),
                     project_id=project_id,
+                    tenant_id=tenant_id,
+                    external_user_id=external_user_id,
                 )
                 session.add(run)
                 session.commit()
@@ -54,6 +67,58 @@ class PipelineLogger:
         except Exception:
             logger.exception("Failed to log search pipeline run start to database.")
             return None
+
+    def log_step(
+        self,
+        run_id: UUID | None,
+        *,
+        step_type: str,
+        attempt: int = 1,
+        model_name: str | None = None,
+        model_input: dict | list | None = None,
+        model_output: str | None = None,
+        raw_thinking: str | None = None,
+        structured_output: dict | list | None = None,
+        latency_ms: int = 0,
+        status: str = "success",
+        prompt_tokens: int | None = None,
+        completion_tokens: int | None = None,
+        cached_tokens: int | None = None,
+        cost_usd: float | None = None,
+    ) -> None:
+        """Log an arbitrary pipeline step.
+
+        The typed `log_*` helpers above each know the shape of one v2/v4 node.
+        The agent loop has no fixed node set — a turn is whatever sequence of
+        LLM calls and tool executions the model asks for — so it records through
+        this generic form instead.
+        """
+        if not run_id:
+            return
+
+        try:
+            with self._db() as session:
+                step = PipelineStep(
+                    run_id=run_id,
+                    step_type=step_type,
+                    attempt=attempt,
+                    model_name=model_name,
+                    model_input=model_input,
+                    raw_thinking=raw_thinking,
+                    model_output=model_output,
+                    structured_output=structured_output,
+                    latency_ms=latency_ms,
+                    status=status,
+                    created_at=datetime.now(UTC),
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    cached_tokens=cached_tokens,
+                    cost_usd=cost_usd,
+                )
+                session.add(step)
+                session.commit()
+        except Exception:
+            logger.exception("Failed to log '%s' step to database.", step_type)
 
     def log_precheck(
         self,
@@ -112,7 +177,7 @@ class PipelineLogger:
             cost_usd = None
             if llm and (prompt_tokens or completion_tokens):
                 from app.services.v5.cost_model import estimate_cost
-                cost_usd = float(estimate_cost(llm.model_name, {
+                cost_usd = _as_float(estimate_cost(llm.model_name, {
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "cached_tokens": cached_tokens
@@ -169,7 +234,7 @@ class PipelineLogger:
                 cost_usd = None
                 if llm and (prompt_tokens or completion_tokens):
                     from app.services.v5.cost_model import estimate_cost
-                    cost_usd = float(estimate_cost(llm.model_name, {
+                    cost_usd = _as_float(estimate_cost(llm.model_name, {
                         "prompt_tokens": prompt_tokens,
                         "completion_tokens": completion_tokens,
                         "cached_tokens": cached_tokens
@@ -302,7 +367,7 @@ class PipelineLogger:
             cost_usd = None
             if llm and (prompt_tokens or completion_tokens):
                 from app.services.v5.cost_model import estimate_cost
-                cost_usd = float(estimate_cost(llm.model_name, {
+                cost_usd = _as_float(estimate_cost(llm.model_name, {
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "cached_tokens": cached_tokens
@@ -350,7 +415,7 @@ class PipelineLogger:
             cost_usd = None
             if llm and (prompt_tokens or completion_tokens):
                 from app.services.v5.cost_model import estimate_cost
-                cost_usd = float(estimate_cost(llm.model_name, {
+                cost_usd = _as_float(estimate_cost(llm.model_name, {
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "cached_tokens": cached_tokens
@@ -403,7 +468,7 @@ class PipelineLogger:
             cost_usd = None
             if llm and (prompt_tokens or completion_tokens):
                 from app.services.v5.cost_model import estimate_cost
-                cost_usd = float(estimate_cost(llm.model_name, {
+                cost_usd = _as_float(estimate_cost(llm.model_name, {
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "cached_tokens": cached_tokens
@@ -455,7 +520,7 @@ class PipelineLogger:
             cost_usd = None
             if llm and (prompt_tokens or completion_tokens):
                 from app.services.v5.cost_model import estimate_cost
-                cost_usd = float(estimate_cost(llm.model_name, {
+                cost_usd = _as_float(estimate_cost(llm.model_name, {
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "cached_tokens": cached_tokens
@@ -518,7 +583,7 @@ class PipelineLogger:
             cost_usd = None
             if llm and (prompt_tokens or completion_tokens):
                 from app.services.v5.cost_model import estimate_cost
-                cost_usd = float(estimate_cost(llm.model_name, {
+                cost_usd = _as_float(estimate_cost(llm.model_name, {
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
                     "cached_tokens": cached_tokens
@@ -556,9 +621,9 @@ class PipelineLogger:
         run_id: UUID | None,
         final_route: str,
         final_answer: str,
-        final_confidence: float | None,
-        attempts_count: int,
-        disclaimer_appended: bool,
+        final_confidence: float | None = None,
+        attempts_count: int = 1,
+        disclaimer_appended: bool = False,
         total_cost_usd: float | None = None,
         total_tokens: int | None = None,
     ) -> None:

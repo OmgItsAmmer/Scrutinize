@@ -1,0 +1,999 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, shapes.geometric, calc}
+
+\onehalfspacing
+\setlist{itemsep=2pt, topsep=4pt, leftmargin=*}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\captionsetup{font=small, labelfont=bf}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.75}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\makeatother
+
+\titleformat{\section}{\normalfont\large\bfseries\raggedright}{\thesection}{0.8em}{\MakeUppercase}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\itshape}{\thesubsubsection}{0.8em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[R]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+% Colours used across diagrams (aligned with the defence deck palette)
+\definecolor{cClient}{HTML}{FFFFFF}
+\definecolor{cGate}{HTML}{FEC706}
+\definecolor{cSvc}{HTML}{01456B}
+\definecolor{cData}{HTML}{EDEDED}
+\definecolor{cAI}{HTML}{01456B}
+\definecolor{cPlan}{HTML}{EEEEEE}
+\definecolor{cInk}{HTML}{232323}
+\definecolor{brand}{HTML}{FEC706}
+
+\tikzset{
+  box/.style={draw=cInk, rounded corners=2pt, align=center, font=\footnotesize,
+              minimum height=0.8cm, inner sep=4pt, text width=#1},
+  box/.default=2.6cm,
+  dbox/.style={box=#1, fill=cSvc, text=white},
+  dbox/.default=2.6cm,
+  layer/.style={draw, dashed, rounded corners=5pt, inner sep=7pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  darr/.style={-{Stealth[length=2.2mm]}, thick, dashed},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1.5pt, align=center},
+}
+
+\newcommand{\rs}{Rs~}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% TITLE PAGE
+% ---------------------------------------------------------------------------
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+{\large\bfseries\underline{FYP Proposal Document}\par}
+\vspace{1.2cm}
+{\LARGE\bfseries DukaanDar\par}
+\vspace{0.3cm}
+{\Large An AI-Powered, Offline-First ERP for\\ Small Retailers in Pakistan\par}
+\vspace{1.5cm}
+{\large Final Year Project Proposal\par}
+{\large by\par}
+\vspace{1cm}
+{\large\bfseries Ammer Saeed\par}
+{\large\bfseries Abd Ur Rehman Shafique\par}
+{\large\bfseries Danish Sohail\par}
+\vspace{1.5cm}
+{\large\bfseries Advisor: Maajid Maqbool\par}
+{\large\bfseries Co-Advisor: Hirra Anwar\par}
+\vfill
+{\large School of Electrical Engineering and Computer Science\par}
+{\large National University of Sciences and Technology\par}
+{\large Islamabad, Pakistan\par}
+\vspace{0.4cm}
+{\large (2026)\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+A Pakistani shopkeeper cannot leave his shop. The prices, the stock, the \emph{udhaar} and the \emph{qist} schedule all live inside his head and inside a paper notebook that only he can read, so the business stops the day he is not standing behind the counter. The software that exists does not change this. Unbranded local point-of-sale programs run on a single PC with no backup and no remote access. Imported ERPs are priced in dollars, assume an accountant and an IT department, and do not understand installment selling at all. Neither keeps working when the internet drops in the middle of a sale, and neither can be operated by a cashier who is more comfortable in Urdu than in English.
+
+DukaanDar is built to remove the owner's physical presence as a dependency. It is a multi-tenant point-of-sale and business management platform for small Pakistani retailers who sell for both cash and installments. A dedicated C\# and WPF client runs the Windows counter, a Flutter codebase serves web and mobile, and a Next.js dashboard handles billing and analytics, all behind a single API gateway. The counter client is offline-first: it keeps selling from an encrypted local database and reconciles through a staged, hash-verified sync pipeline once the connection returns. Staff work under scoped permissions enforced three times over, so an owner can delegate the counter without delegating control of the cash. On top of the ERP sits an agentic AI layer built on Scrutinize, our own retrieval and tool-routing engine: a shopkeeper can say \emph{``Ali ko 2 bori cement becho''} and an eight-agent pipeline turns that into the right sequence of permission-checked actions, confirming before anything touches money. The platform is funded by a pay-per-use credit system priced in rupees, and because every shop contributes anonymised sales history, DukaanDar is positioned to offer demand forecasting that no single small shop could build alone.
+
+Five of the ten modules are complete and running; the offline desktop build is under testing and the AI agent is under integration. This proposal describes the problem, the existing alternatives, the architecture, the remaining work, and how we plan to deliver it.
+
+\newpage
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+\subsection{Background}
+
+This project did not start in a lab. Retail point-of-sale is the first author's father's domain, and the first author spent about two years building and supporting point-of-sale software for shops of this kind before this proposal, running the idea at a very small scale with a handful of real customers. That experience is the reason we are confident about the problem and cautious about the solution.
+
+Walk into almost any electronics, appliance, hardware or general store in a Pakistani town and you will find the same setup: a counter, a register or a cheap PC, and a stack of notebooks. One notebook tracks stock. Another tracks daily sales. The most important one tracks installment customers: who bought a fridge in March, how much they put down, how much is due each month, who stood guarantee for them, and who is late.
+
+Wholesale and retail trade is one of the largest parts of Pakistan's economy, contributing close to a fifth of GDP~\cite{economic-survey}, and most of it is made up of small, owner-run shops. Selling on installments is not a niche here. For many households, buying a phone, a motorcycle, a washing machine or even building material on monthly installments is the only realistic way to buy it, and the shops that offer this carry a lot of credit risk on paper.
+
+\subsection{A National-Level Problem}
+
+This is a national-level problem with no serious international competitor. The global point-of-sale products are built for a different kind of business: card-present payments, reliable broadband, English-literate staff, and no concept of a guarantor-backed installment plan. The problem we are solving --- installment selling, intermittent connectivity, Urdu-first operation, and a price point measured in hundreds of rupees --- is specific enough that the large players have no reason to build for it, and local vendors have neither the cloud nor the AI capability to do so. That gap is the opportunity.
+
+\subsection{What We Heard at the Counter}
+
+A few things came up repeatedly during shop visits:
+
+\begin{itemize}
+  \item Shopkeepers are not short of willingness to use software. They are short of software that fits them. Most products they had tried were either too complicated or did not understand installments at all.
+  \item The internet is unreliable. Load-shedding and patchy mobile data mean a purely cloud-based POS can freeze in the middle of a sale, which is unacceptable at a busy counter.
+  \item Many owners and almost all counter staff are more comfortable in Urdu or Roman Urdu than in English, and some are only partly literate. Menus and forms are a real barrier.
+  \item Owners want to know simple things quickly: what sold this week, who is overdue, what is running low, what to reorder. Today, answering any of these means flipping through notebooks.
+  \item Above all, owners want to be able to \emph{leave}. They cannot take a day off, open a second branch, or fall sick without the shop either closing or quietly leaking money.
+\end{itemize}
+
+This leads to the challenge this project takes on: \textbf{build a retail ERP that lets a small Pakistani shop run without the owner standing in it}. That means it must be cheap and pay-as-you-go, treat installments as a first-class sale type, keep working offline, enforce staff permissions the owner can trust, and let people operate it in their own words instead of through dozens of screens.
+
+% ---------------------------------------------------------------------------
+\section{Problem Statement}
+
+\subsection{Statement}
+
+\begin{quote}
+\emph{``Pakistani shopkeepers cannot leave their shops because they lack a simple, offline-capable way to control staff, maintain accurate books, recover installments, and monitor sales remotely. This keeps the business dependent on the owner's physical presence and causes daily losses through leakage, unrecovered credit, and uninformed decisions.''}
+\end{quote}
+
+\subsection{Unmet Need}
+
+Breaking that statement into its parts:
+
+\begin{enumerate}
+  \item \textbf{No trustworthy delegation.} Without scoped permissions and an immutable record of who did what, an owner cannot hand the counter to an employee. Paper gives no accountability, and most local software has a single shared login.
+  \item \textbf{Installments are not supported properly.} Generic POS systems treat a sale as paid or unpaid. An installment sale is different: a down payment, a markup on the financed amount, document and other charges, a schedule of due dates, a guarantor, partial payments, overdue tracking and sometimes a refund. Shops either track this on paper or in a separate tool that does not talk to their stock or sales.
+  \item \textbf{What exists is either unbranded or unaffordable.} Locally sold desktop POS programs are usually one-off installs on a single machine with no cloud backup, no updates, no mobile access and no support once the seller moves on. Branded and international ERPs are priced per user in US dollars and need implementation partners.
+  \item \textbf{Cloud-only software breaks during outages.} A shop cannot tell a customer to come back later because the internet is down. Yet a purely local system loses backups, multi-device access and remote reports for the owner.
+  \item \textbf{Software is hard to operate for the people at the counter.} Most interfaces assume a literate, English-speaking user comfortable with forms and menus. There is no low-cost natural-language layer that lets a shopkeeper simply say what they want.
+  \item \textbf{Small shops have no access to forecasting.} A single small shop does not have enough data, or the skills, to forecast demand, so stock-outs and dead stock are common.
+\end{enumerate}
+
+\textbf{How significant is it?} The effect is visible in daily operation. Installment ledgers kept on paper can be lost, damaged or quietly edited, and a shop with a few hundred active plans has no quick way to know who is overdue. Our own audit of the earlier version of the DukaanDar client found that a single dashboard load was making around 100 API calls just to work out installment order statuses (Section~\ref{sec:quality}); that is the kind of hidden cost a naive design passes on to a shop. On the cost side, a cash sale through DukaanDar costs the shop 15 credits, or roughly \rs 0.30 on the Standard plan, while a full month of the Standard plan is \rs 1{,}000 --- far below anything currently available for software that handles installments.
+
+\subsection{Who Needs DukaanDar}
+
+Rather than describing a broad market, we define the customer by three operational signals that a shop either has or does not have.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Qualifying signals for a DukaanDar customer}
+\label{tab:customers}
+\begin{tabularx}{\textwidth}{@{}L{5.2cm}Y@{}}
+\toprule
+\textbf{Signal} & \textbf{Why it matters} \\
+\midrule
+Shops carrying 1{,}500 or more items & Beyond this, stock cannot be held in the owner's head; a catalog, variants and reorder signals become necessary rather than optional \\
+Shops with installments delaying for months, with irregular payment behaviour & Paper schedules cannot surface who is overdue; recovery depends on the owner's memory \\
+Owners who want to work remotely & The owner's physical presence is the dependency we are removing; this is the sharpest statement of demand \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In practice these signals concentrate in \textbf{electronics and appliance stores} (large catalogs, serial-tracked goods, heavy installment selling) and \textbf{grocery and general stores} (large catalogs, high transaction volume, \emph{udhaar} ledgers). Hardware and building-material shops, small wholesalers, and field salesmen are adjacent segments that the same product serves.
+
+\subsection{Field Research and Early Interest}
+
+We validated the problem directly rather than from secondary data.
+
+\begin{itemize}
+  \item \textbf{Visits to existing customer shops:} 4
+  \item \textbf{Visits to potential customer shops:} 2
+\end{itemize}
+
+At each visit we worked through a fixed agenda: explaining what AI can and cannot do for a shop; willingness to adopt new software at all; how much the owner would actually pay per month; legal concerns about recorded sales; internet reliability at the shop; the hardware already on the counter; and finally an explanation of agentic commerce and demand forecasting to test whether those ideas landed with a non-technical owner.
+
+A public write-up of this field work reached \textbf{46{,}558 impressions} with 269 reactions and 33 comments, which gave us a second, wider signal of interest beyond the shops we visited in person.
+
+% ---------------------------------------------------------------------------
+\section{Preliminary Review}
+
+We looked at what shops use today, what the market offers, and the research our technical approach builds on.
+
+\subsection{What Shops Use Today}
+
+\textbf{Paper registers and khata notebooks.} Still the default. They are cheap, familiar and never need electricity, but they cannot answer questions, cannot be backed up, and depend entirely on one person's handwriting and honesty.
+
+\textbf{Unbranded local desktop POS.} Typically a Windows program with a local database, sold and installed by a local vendor for a one-time fee. These are often reasonable at basic billing, but they run on one machine, rarely get updates, offer no mobile or remote access, and lose all data if the PC dies. Installment support, where it exists, is usually a separate screen with little connection to stock or ledgers.
+
+\textbf{Digital khata (ledger) apps.} Mobile apps such as Khatabook and OkCredit in India~\cite{khatabook}, and similar apps in Pakistan, made digital credit ledgers popular among small shops. They are simple and free, but they are ledgers rather than POS systems: there is no inventory, no checkout, no purchases from vendors and no structured installment schedule.
+
+\subsection{Branded and International Solutions}
+
+\textbf{Odoo} is a capable open-source ERP with a POS module~\cite{odoo}. It is powerful, but setting it up for a small shop usually needs an implementation partner, it is priced per user, and installment selling would have to be customised.
+
+\textbf{QuickBooks Desktop Point of Sale} was a common choice for small retailers in other markets, but Intuit discontinued it in 2023~\cite{quickbooks-pos}, which shows how risky it is for small shops to depend on products that are not built for them.
+
+\textbf{Square and Shopify POS} are polished, cloud-first products~\cite{shopify-pos}. Both are built around their own payment processing in supported countries, are priced in US dollars and assume reliable internet. Neither supports installment selling in the way Pakistani shops practise it.
+
+\textbf{AI assistants in commerce.} Shopify has added an AI assistant (Sidekick) that can answer questions and perform tasks inside the merchant admin~\cite{shopify-sidekick}. This is the closest thing to what we want to build, but it is English-first, tied to Shopify's ecosystem, and aimed at online stores rather than a physical counter that sells on installments.
+
+\subsection{Existing Solutions and the Gap}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Existing options, their main limitation, and the DukaanDar response}
+\label{tab:compare}
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}Y Y@{}}
+\toprule
+\textbf{Option} & \textbf{Main limitation in source review} & \textbf{DukaanDar response} \\
+\midrule
+Paper and khata & No backup or shared reporting & Digital ledger linked to stock \\
+Local POS & One PC, limited updates and backup & Offline selling with cloud sync \\
+Khatabook / OkCredit~\cite{khatabook} & Ledger focus, no full POS or qist & Checkout and installment schedules \\
+Odoo POS~\cite{odoo} & Setup effort and custom qist work & OTP onboarding and PKR billing \\
+Square / Shopify~\cite{shopify-pos,shopify-sidekick} & Expensive, dollar-priced, assumes connectivity & Relatively cheap, with multiple revenue streams \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Research Our Approach Builds On}
+
+\textbf{Retrieval-augmented generation (RAG).} Lewis et al.~\cite{rag} showed that grounding a language model's answer in retrieved documents makes it more accurate and less prone to making things up. Our assistant answers ``how do I\ldots'' questions from a knowledge base written from the real app, rather than from the model's memory.
+
+\textbf{Tool-using language models.} ReAct~\cite{react} and Toolformer~\cite{toolformer} showed that language models can decide when to call external tools and how to use the results. Commercial APIs now expose this as function calling~\cite{openai-tools}. Our agent uses this to turn a request into calls against DukaanDar's own API. Reciprocal rank fusion~\cite{rrf} is used inside Scrutinize to combine dense and keyword search results.
+
+\textbf{Local-first and offline-first software.} Kleppmann et al.~\cite{localfirst} argued that applications should keep working on local data and treat the network as optional. We apply this to the counter PC, combined with the transactional outbox pattern from microservice design~\cite{richardson}, so that offline sales are queued reliably and delivered exactly once.
+
+\textbf{Demand forecasting.} Classical methods such as exponential smoothing and ARIMA, and newer tools such as Prophet~\cite{prophet}, are well documented~\cite{fpp3}. The hard part for small shops is not the method but the lack of data. Pooling anonymised history across many similar shops is the idea that makes forecasting practical for them.
+
+\textbf{The gap.} Nobody combines these pieces for this market: an installment-aware POS, an offline-first counter app, a pay-per-use price point, and a low-cost natural-language agent that speaks the shopkeeper's language. That combination is what DukaanDar sets out to deliver.
+
+% ---------------------------------------------------------------------------
+\section{Project Overview and Goal}
+
+\subsection{Goal}
+
+The goal of this project is to deliver a complete, production-ready retail ERP for small Pakistani shops that is cheap enough to adopt, simple enough to use without training, and dependable enough to trust with installment money --- and that keeps running correctly on a day the owner never walks in. On top of that ERP, we will build an AI agent that can operate the system from plain Urdu, Roman Urdu or English requests, and lay the data foundation for demand forecasting.
+
+\subsection{Value Proposition}
+
+\textbf{Own the shop; do not be the shop.} Every capability below exists to remove one reason the owner must be physically present.
+
+\begin{itemize}
+  \item \textbf{Delegation the owner can trust.} Permission-scoped staff logins, three-layer access control and an immutable account book, so the counter can be handed over without handing over the cash drawer.
+  \item \textbf{Built around installments.} Installment sales, guarantors, schedules, payments, overdue and upcoming lists are part of the core product, not an add-on.
+  \item \textbf{Keeps selling when the internet does not.} The counter build works from an encrypted local database and syncs in the background without interrupting the cashier.
+  \item \textbf{Visible from anywhere.} Dashboards and printable reports on the phone or the browser, so the owner supervises remotely instead of standing there.
+  \item \textbf{Pay only for what you use.} Credit-based billing in rupees, with plans from \rs 500 a month and a free starting grant so a shop can try it before paying anything.
+  \item \textbf{Talk to it.} An AI assistant that understands requests like ``who is overdue this week?'' or ``sell two bags of cement to Ali'', and always asks before it changes anything that involves money.
+  \item \textbf{One account, every device.} The same shop data on the counter PC, in the browser and on the owner's phone.
+  \item \textbf{Plug and play.} Signing up creates a fully isolated shop with a guided tour that seeds a default category, brand, vendor and customer, so a shop can make its first sale within minutes.
+  \item \textbf{Data that pays back.} Every shop that joins makes the platform's forecasting better for everyone, which a standalone product cannot offer.
+\end{itemize}
+
+\subsection{Mapping Problems to Product Responses}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Retail problems and the corresponding product response}
+\label{tab:solution}
+\begin{tabularx}{\textwidth}{@{}L{4.0cm}Y@{}}
+\toprule
+\textbf{Retail problem} & \textbf{Product response} \\
+\midrule
+Limited sales history & Pooled anonymised data for forecasting (planned) \\
+Installments & Canonical qist formula, schedules, guarantors and overdue reports \\
+Difficult setup & OTP signup, isolated shop and guided onboarding \\
+Internet outages & Encrypted local store and verified background sync \\
+AI cost & Metered credits and tool shortlisting \\
+Agent access & 168 permission-checked and audited tools \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+One account works across desktop, browser and mobile, with plans from \rs 500 per month.
+
+\subsection{Final Project Output}
+
+The final output is a working platform with four client applications, five backend services, and the Scrutinize AI engine, packaged as follows.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Final deliverables and packaging}
+\label{tab:deliverables}
+\begin{tabularx}{\textwidth}{@{}L{3.4cm}Y L{3.6cm}@{}}
+\toprule
+\textbf{Component} & \textbf{What it is} & \textbf{Packaging} \\
+\midrule
+Desktop counter app & Keyboard-first POS and full back office for Windows in C\# and WPF, offline-first with an encrypted local store & Signed Windows installer with delta updates (Velopack) \\
+Web dashboard & Billing, credits, usage analytics and account management for the owner & Hosted Next.js application \\
+Mobile app & Owner dashboard, field salesman tools, installment collection, voice input; Flutter & Android (Play Store) and iOS (App Store) \\
+Marketing site & Landing page, pricing, and links to the tutorial video series & Hosted website \\
+Backend services & API gateway, auth service, core service, product service and AI service & Docker containers on Fly.io \\
+AI engine (Scrutinize) & Retrieval and tool-routing engine that powers the assistant & Docker containers (FastAPI API and Celery worker) \\
+Database & PostgreSQL with row-level security, storage and auth (Supabase) & Managed cloud database \\
+Documentation & User knowledge base, tutorial videos, developer docs and ADRs & Markdown, video, and this report \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Hardware components.} DukaanDar runs on hardware shops already have or can buy cheaply: a modest Windows 10 PC (4~GB RAM is the design target), a 58~mm or 80~mm ESC/POS thermal receipt printer (USB, serial, network or Bluetooth), a keyboard-wedge barcode scanner, and optionally a cash drawer and a customer-facing display. On mobile, the phone camera works as a scanner and Bluetooth printers are supported.
+
+\textbf{AI and non-AI editions.} Because AI usage has a real cost, the assistant is an optional, metered layer. A shop that does not want it uses DukaanDar as a normal ERP and pays nothing for AI. A shop that turns it on pays per completed task from the same credit balance.
+
+\subsection{Innovation: Agent-to-Vendor Commerce}
+\label{sec:innovation}
+
+Today, people use software to run their shops. We expect that within a few years, AI agents will increasingly act on behalf of people: placing orders, checking stock and paying bills. For that to happen, a shop's system has to be operable by machines, not just by people clicking buttons. DukaanDar's tool catalog --- 168 tools covering every function of the app, see Section~\ref{sec:ai} --- is exactly that: a safe, permission-checked, auditable interface through which an agent can operate the shop.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.9cm]
+  \node[box=3.4cm] (cust) {\textbf{Customer agent}\\{\scriptsize requests stock and price}};
+  \node[box=3.4cm, fill=cGate, right=of cust] (dd) {\textbf{DukaanDar agent}\\{\scriptsize checks authorised shop tools}};
+  \node[dbox=3.6cm, right=of dd] (ord) {\textbf{Confirmed order}\\{\scriptsize approval, idempotency and audit}};
+  \draw[arr] (cust) -- (dd);
+  \draw[arr] (dd) -- (ord);
+\end{tikzpicture}
+\caption{Agent-to-vendor commerce: the planned extension of the tool catalog}
+\label{fig:a2a}
+\end{figure}
+
+The first user of that interface is the shopkeeper's own assistant, which is the current scope. The future direction is that a customer's agent and a shop's agent exchange orders directly. Urdu, physical retail and \emph{qist} are the intended differentiators: the global agentic-commerce effort is aimed at English-language e-commerce, not at a counter in Rawalpindi that sells a fridge on twelve monthly payments.
+
+\subsection{Relevance to the UN Sustainable Development Goals}
+
+DukaanDar contributes to several of the UN Sustainable Development Goals~\cite{sdg}. These are intended contributions, not measured social outcomes.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Relevance to the UN Sustainable Development Goals}
+\label{tab:sdg}
+\begin{tabularx}{\textwidth}{@{}L{5.6cm}L{1.6cm}Y@{}}
+\toprule
+\textbf{SDG} & \textbf{Target} & \textbf{Project contribution} \\
+\midrule
+8 Decent Work and Economic Growth & 8.3 & Support small-enterprise growth and stable operations \\
+9 Industry, Innovation and Infrastructure & 9.3 & Improve access to digital services and markets \\
+10 Reduced Inequalities & 10.2 & Support access through Urdu and planned voice input \\
+1 No Poverty (indirect) & 1.4 & Support access to goods through managed installments \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Project Development Methodology and Architecture}
+
+\subsection{System Architecture}
+
+DukaanDar follows a microservice architecture behind a single API gateway. Every client talks only to the gateway. No client talks to the database or the AI engine directly. This keeps security and billing decisions in one place. Figure~\ref{fig:arch} shows the system at block level.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm and 0.4cm]
+  % Clients
+  \node[box=3.3cm] (flut) {\textbf{C\# and WPF counter}\\{\scriptsize Windows, offline-first\\encrypted local database}};
+  \node[box=3.3cm, right=of flut] (off) {\textbf{Flutter app}\\{\scriptsize web and mobile\\one shared codebase}};
+  \node[box=3.3cm, right=of off] (dash) {\textbf{Next.js dashboard}\\{\scriptsize billing, credits\\and usage analytics}};
+  \node[layer, fit=(flut)(off)(dash), label={[font=\scriptsize\bfseries]above:Clients}] (clients) {};
+
+  % Gateway
+  \node[box=11.4cm, fill=cGate, below=1.0cm of off] (gw) {\textbf{API Gateway}\\{\scriptsize JWT verification \textbullet\ rate limiting \textbullet\ routing \textbullet\ signed shop and role headers}};
+
+  % Services
+  \node[dbox=2.4cm, below=1.0cm of gw.south west, anchor=north west] (auth) {\textbf{Auth service}\\{\scriptsize login and refresh, roles and shop setup}};
+  \node[dbox=2.4cm, right=0.3cm of auth] (core) {\textbf{Core service}\\{\scriptsize POS, inventory, qist, ledger and reports}};
+  \node[dbox=2.4cm, right=0.3cm of core] (prod) {\textbf{Product service}\\{\scriptsize catalog and variant management}};
+  \node[dbox=2.4cm, right=0.3cm of prod] (ai) {\textbf{AI service}\\{\scriptsize agent loop, tools, approvals, metering}};
+  \node[layer, fit=(auth)(core)(prod)(ai), label={[font=\scriptsize\bfseries]left:Services}] (svcs) {};
+
+  % Data
+  \node[box=3.3cm, below=1.5cm of auth.south, anchor=north] (db) {\textbf{Supabase PostgreSQL}\\{\scriptsize 35 tables, 146 RLS policies\\money logic in the database}};
+  \node[box=3.3cm, right=0.4cm of db] (stg) {\textbf{Sync staging buffer}\\{\scriptsize verify, remap IDs,\\commit atomically}};
+  \node[box=3.3cm, right=0.4cm of stg] (rq) {\textbf{Redis and Qdrant}\\{\scriptsize cache, queues\\and vector search}};
+  \node[layer, fit=(db)(stg)(rq), label={[font=\scriptsize\bfseries]left:Data}] (data) {};
+
+  % Scrutinize
+  \node[dbox=2.6cm, right=0.5cm of ai.east, anchor=west, yshift=0cm] (scr) {\textbf{Scrutinize}\\{\scriptsize FastAPI, Qdrant search, pluggable LLM}};
+
+  % Arrows
+  \draw[darr] (flut.south) -- node[lbl, right, pos=0.5] {deferred sync} (flut.south |- gw.north);
+  \draw[arr] (off.south) -- (off.south |- gw.north);
+  \draw[arr] (dash.south) -- (dash.south |- gw.north);
+  \draw[arr] (gw.south -| auth.north) -- (auth.north);
+  \draw[arr] (gw.south -| core.north) -- (core.north);
+  \draw[arr] (gw.south -| prod.north) -- (prod.north);
+  \draw[arr] (gw.south -| ai.north) -- (ai.north);
+  \draw[arr] (ai.east) -- (scr.west);
+  \draw[arr] (auth.south) -- (auth.south |- db.north);
+  \draw[arr] (core.south) -- (core.south |- stg.north);
+  \draw[arr] (prod.south) -- (prod.south |- stg.north);
+\end{tikzpicture}
+\caption{System level block diagram of DukaanDar: four client surfaces, five services behind one gateway, and a shared data layer.}
+\label{fig:arch}
+\end{figure}
+
+\textbf{Gateway.} The gateway is the only public entry point. It verifies the Supabase JWT, reads the user's \texttt{shop\_id}, role and permissions from the token, and forwards them to downstream services as signed headers. Services trust these headers only because they can verify the gateway's signature. A client never sends its own \texttt{shop\_id}, which removes a whole class of tenant-crossing bugs.
+
+\textbf{Core service.} Holds almost all business logic: POS checkout, purchases, orders, installments, guarantors, customers, vendors, salesmen, expenses, the account book, notifications, report endpoints, billing and the offline sync API.
+
+\textbf{Product service.} This is a planned carve-out from the core service rather than a new domain. The core service today mixes two very different kinds of work: short, high-frequency catalog operations (variant search, barcode lookup, price profile resolution, stock reads) that finish in a few milliseconds, and long, heavy operations (atomic checkout, profit and loss reports, offline sync merge) that hold a machine for 100~ms to a second or more. Section~\ref{sec:cost} shows why this matters: on a scale-to-zero platform the bill is driven by how long a machine stays awake, and a slow request keeps the whole service awake for everything behind it.
+
+Moving the fast catalog endpoints into their own service separates the two profiles. The product service boots quickly, answers in milliseconds and sleeps again, so the catalog lookups that happen on every keystroke at the counter are never queued behind a report that one owner happened to run. It also isolates the one area where a distributed write --- two offline terminals creating the same SKU --- would corrupt the catalog, which is why catalog \emph{creation} stays online-only while selling from the replicated catalog works offline.
+
+\textbf{Database.} One PostgreSQL database on Supabase with about 35 business tables, 90 stored functions, and 146 row-level security (RLS) policies that scope every row to its shop~\cite{supabase}. Critical operations, such as checkout and offline sync commit, run as single atomic stored procedures. Across the platform this adds up to roughly \textbf{140 REST endpoints} and \textbf{168 agent tools}.
+
+\textbf{Why microservices.} We split services by how differently they scale and fail, not for its own sake. Auth is steady and cheap. The product service is light and extremely frequent. The core service is heavy and transactional. The AI service is bursty, slow and expensive, and must never slow down a checkout. Running each on Fly.io machines that scale to zero when idle keeps hosting cost close to zero during development and low in production (Section~\ref{sec:cost}).
+
+\subsection{Platform and Delivery}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \node[box=2.4cm] (ci) {\textbf{GitHub Actions}\\{\scriptsize lint, type check, unit tests, integration on real PostgreSQL}};
+  \node[box=2.4cm, right=0.5cm of ci] (dk) {\textbf{Docker}\\{\scriptsize one image per service, compose stack for local work}};
+  \node[box=2.4cm, fill=cGate, right=0.5cm of dk] (fly) {\textbf{Fly.io}\\{\scriptsize Singapore, gateway public, services private, scale to zero}};
+  \node[dbox=2.4cm, right=0.5cm of fly] (sb) {\textbf{Supabase cloud}\\{\scriptsize managed PostgreSQL, migrations per release, backups}};
+  \node[box=2.4cm, right=0.5cm of sb] (dist) {\textbf{Distribution}\\{\scriptsize Windows installer, hosted web, Play Store build}};
+  \draw[arr] (ci) -- (dk);
+  \draw[arr] (dk) -- (fly);
+  \draw[arr] (fly) -- (sb);
+  \draw[arr] (sb) -- (dist);
+\end{tikzpicture}
+\caption{From commit to shop counter}
+\label{fig:delivery}
+\end{figure}
+
+Four principles hold the platform together, and each one is a direct answer to a failure we have already seen:
+
+\begin{itemize}
+  \item \textbf{The database is the source of truth.} Atomic checkout, stock decrement, qist schedules and ledger balancing run as PostgreSQL functions, not application code, so three different clients cannot drift apart on what a sale means.
+  \item \textbf{Row level security on every table.} 146 policies enforce shop isolation inside the database, so a missing filter in application code still cannot leak another shop's data.
+  \item \textbf{Offline sync never writes directly.} Chunks upload into a staging buffer, the server verifies the manifest, remaps temporary IDs, then commits in one transaction.
+  \item \textbf{AI acts only within permissions.} The model chooses the tool; DukaanDar authorises it. Every call passes the same JWT, role and row-level-security checks a human would.
+\end{itemize}
+
+\subsection{How a Request Flows and Gets Billed}
+
+Every billable request goes through the same path. Figure~\ref{fig:request} shows it for a POS checkout.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.35cm]
+  \node[box=2.2cm] (c) {Client\\{\scriptsize POST /pos/checkout}};
+  \node[box=2.2cm, fill=cGate, right=0.6cm of c] (g) {Gateway\\{\scriptsize verify JWT, add headers}};
+  \node[dbox=2.3cm, right=0.6cm of g] (m) {Credit check\\{\scriptsize balance $\geq$ cost? else 402}};
+  \node[dbox=2.2cm, right=0.6cm of m] (h) {Handler\\{\scriptsize validate, idempotency key}};
+  \node[box=2.9cm, below=1.0cm of h] (rpc) {Atomic checkout RPC\\{\scriptsize order, items, stock and ledger in one transaction}};
+  \node[box=2.4cm, left=1.1cm of rpc] (led) {Credit ledger\\{\scriptsize trigger deducts balance}};
+  \node[box=2.2cm, left=0.6cm of led] (r) {Response\\{\scriptsize orderId, duplicate flag}};
+  \draw[arr] (c) -- (g);
+  \draw[arr] (g) -- (m);
+  \draw[arr] (m) -- (h);
+  \draw[arr] (h) -- (rpc);
+  \draw[arr] (rpc) -- node[lbl, above] {on 2xx} (led);
+  \draw[arr] (led) -- (r);
+\end{tikzpicture}
+\caption{Lifecycle of a billable request (POS checkout)}
+\label{fig:request}
+\end{figure}
+
+Moving checkout into a single atomic stored procedure was an important optimisation. Before, a checkout made several round trips and took over a second of server time. After the change it takes roughly \textbf{50~ms}, which also let us cut its price from 75 to 15 credits. Every money-moving write carries an idempotency key generated once per user action, so a retry after a timeout returns the original order instead of creating a duplicate.
+
+\subsection{Project Scale, Modules and Status}
+
+The platform today is \textbf{4 client apps, 5 microservices, around 140 endpoints and 168 agent tools}. We have split the work into ten modules; Table~\ref{tab:modules} lists each one with its deliverable and current status.
+
+\begin{longtable}{@{}L{0.8cm}L{3.2cm}L{7.2cm}L{2.8cm}@{}}
+\caption{Project modules, deliverables and status}\label{tab:modules}\\
+\toprule
+\textbf{\#} & \textbf{Module} & \textbf{Deliverable} & \textbf{Status} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Module} & \textbf{Deliverable} & \textbf{Status} \\
+\midrule
+\endhead
+M1 & Multi-tenancy and access control & Gateway, auth service with email OTP signup, shop provisioning, RBAC with ten permissions, RLS on every table & Done \\
+M2 & POS and inventory & Cash checkout, three price profiles (retail, wholesale, installment), variants, dual units, serial and batch stock, purchases, receipts & Done \\
+M3 & Installments (qist) & Plan creation with canonical formula, flexible schedules, guarantors, payments, overdue and upcoming reports & Done \\
+M4 & Finance and reports & Account book per party, expenses, report endpoints including P\&L, daily register, dead and low stock, salesman recovery & Done \\
+M5 & Pay-per-use credit billing & Per-endpoint credit costs, margin tracking, plans, top-up, usage logs, 402 handling & Done \\
+M6 & Offline desktop (C\# / WPF) & Windows counter client: encrypted local store, envelope key management, outbox, staged sync with verification and ID remapping, hardware integration & Under testing \\
+M7 & AI agent & Scrutinize integration, session memory, 168-tool catalog, shortlisting, approvals, idempotency, audit, AI metering & Under integration \\
+M8 & Demand forecasting & Per-variant weekly forecasts and reorder suggestions from pooled sales history & Planned \\
+M9 & Web and mobile clients & Next.js dashboard with billing and assistant; Flutter mobile app for owners and salesmen; Urdu and Roman Urdu across all clients & Flutter done, web on roadmap \\
+M10 & Agentic commerce & Vendor-facing agent interface so a customer's agent can query stock and place an order against a shop's authorised tools & Planned \\
+\bottomrule
+\end{longtable}
+
+\subsection{Module Details}
+
+\subsubsection{M1: Multi-Tenancy and Access Control}
+
+One user belongs to exactly one shop, and the shop is carried inside the user's token. There are three roles (super admin, admin, salesman) and a flat list of ten permissions such as \texttt{pos\_sale}, \texttt{manage\_installments} and \texttt{view\_reports}. Admins have every permission. Access is checked three times: by the client to shape the interface, by the service middleware, and by row-level security in the database. Sign-up is a two-step email OTP flow, and no shop or user record is created until the code is verified.
+
+This module is what makes the vision practical. An owner who can give a salesman a login that can ring up sales but cannot view profit margins, delete records or change prices is an owner who can leave the shop.
+
+\subsubsection{M2: POS, Units and Pricing}
+
+A sale picks one of three price profiles, and the cart reprices when the profile changes. Each product variant can have a main unit and an optional sub unit with a conversion factor, so a hardware shop can sell 2~kg and 250~g in one line:
+\[
+\text{Quantity}_{\text{total}} = q_{\text{main}} + \frac{q_{\text{sub}}}{\text{conversion factor}}, \qquad
+\text{Price} = \text{Quantity}_{\text{total}} \times \text{unit price}.
+\]
+For example, with a factor of 1000 and a price of \rs 400 per kg, 2~kg and 250~g comes to $2.25 \times 400$, which is \rs 900. Serial-numbered items (phones, appliances) are tracked one by one so they can never be sold twice.
+
+\subsubsection{M3: Installment Calculation}
+
+When we reviewed the original client, we found three different margin formulas in use in different screens. We replaced them with one canonical formula that every client and the server follow:
+\begin{align*}
+\text{financed base} &= \text{total amount} - \text{down payment}\\
+\text{margin} &= \text{financed base} \times \frac{\text{margin \%}}{100}\\
+\text{total to split} &= \text{financed base} + \text{document charges} + \text{other charges} + \text{margin}\\
+\text{regular installment} &= \operatorname{round}\!\left(\frac{\text{total to split}}{N},\,2\right)
+\end{align*}
+The last installment absorbs the rounding difference so the schedule always adds up exactly. The interval between due dates is a single value (monthly, every two months, quarterly, half-yearly, yearly or a custom number of months), which removed an older bug where two separate controls could disagree.
+
+\subsubsection{M5: Pay-per-Use Credit Billing}
+
+Every endpoint is mapped to a cost tier. The shop is charged the base cost times 1.5, and the difference is recorded as margin:
+\[
+\text{deducted} = 1.5 \times \text{base}, \qquad \text{profit} = 0.5 \times \text{base}.
+\]
+The five tiers deducted from the shop balance are \textbf{Free 0}, \textbf{Very Low 0.75}, \textbf{Low 1.5}, \textbf{Medium 15} and \textbf{Very High 75} credits. Reads cost 0.75 to 1.5 credits, a cash checkout costs 15, and heavy operations such as an installment checkout or a full P\&L report cost 75. Plans are Lite (\rs 500 for 10{,}000 credits), Standard (\rs 1{,}000 for 50{,}000) and Premium (\rs 2{,}000 for 100{,}000). A database trigger deducts the balance when a ledger row is inserted, and a check constraint makes it impossible to overdraw. Section~\ref{sec:cost} explains why the tiers are defined by latency class rather than by milliseconds of compute.
+
+\subsubsection{M6: Offline-First Desktop and Staged Sync}
+\label{sec:offline}
+
+The counter PC must keep selling with no internet. The Windows client is written in C\# on .NET 10 with WPF and is split into focused projects --- shell and theming, business modules, domain and pricing, gateway client, encrypted data store, security and key management, the sync engine, and hardware --- so that the parts that must be tested hardest can be tested without a user interface. It reads and writes an encrypted SQLite database (SQLCipher, AES-256~\cite{sqlcipher}) through EF Core and records every local change in an outbox. A background worker syncs when the connection returns, without dialogs or spinners in front of the cashier.
+
+\textbf{Why C\# and WPF for the counter, and Flutter elsewhere.} The first version of every client was a single Flutter codebase targeting Windows, web, Android and iOS. It proved the product, but it also showed the limits of one codebase everywhere on the one surface that matters most: keyboard focus behaviour on Windows, canvas rendering on the web with no text selection or browser search, and secrets bundled into the web build. The counter is keyboard-first, prints to ESC/POS hardware over USB, serial, network and Bluetooth, drives a cash drawer and a customer display, and must hold an encrypted local database --- all areas where the .NET desktop stack is mature and deterministic. So the counter moved to C\# and WPF, while Flutter remains the right answer for mobile, where one codebase across Android and iOS is a genuine saving. All clients implement one shared platform contract that defines modules, permissions, API rules and business rules, so behaviour stays identical regardless of which stack a screen is written in.
+
+\textbf{Protecting the local data.} A shop PC is often shared, so file permissions are not enough. We use envelope encryption (Figure~\ref{fig:keys}). A random data key (DEK) encrypts the database. That key is itself wrapped by a key-encryption key (KEK) derived from a Windows DPAPI-protected seed, the machine's hardware fingerprint and a terminal passcode that the manager enters at boot. A copy of the DEK is also wrapped with the shop's cloud public key and escrowed, so that if the motherboard is replaced, the owner can recover the database (after stronger authentication) without losing unsynced sales. Cashier shift changes are ordinary logins inside the unlocked app, so they never trigger re-encryption.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm and 0.6cm]
+  \node[box=2.3cm, fill=cGate] (seed) {DPAPI seed};
+  \node[box=2.3cm, fill=cGate, right=of seed] (hw) {Hardware fingerprint};
+  \node[box=2.3cm, fill=cGate, right=of hw] (pass) {Terminal passcode};
+  \node[dbox=5.6cm, below=0.9cm of hw] (kek) {KEK = HMAC(PBKDF2(seed, HW), passcode)};
+  \node[box=3.2cm, below=0.9cm of kek] (dek) {Random DEK (256-bit)};
+  \node[box=3.2cm, below=0.9cm of dek] (db) {Encrypted local DB (SQLCipher)};
+  \node[box=3.0cm, right=1.4cm of dek] (esc) {Escrow copy wrapped with shop public key};
+  \draw[arr] (seed) -- (kek);
+  \draw[arr] (hw) -- (kek);
+  \draw[arr] (pass) -- (kek);
+  \draw[arr] (kek) -- node[lbl, right] {unwraps (AES-GCM)} (dek);
+  \draw[arr] (dek) -- node[lbl, right] {opens} (db);
+  \draw[darr] (dek) -- node[lbl, above] {recovery} (esc);
+\end{tikzpicture}
+\caption{Envelope key hierarchy for the offline desktop database}
+\label{fig:keys}
+\end{figure}
+
+\textbf{Syncing safely.} A sync that drops halfway must never leave half an order in the live tables. So uploads never go straight into production tables. They go through three stages (Figure~\ref{fig:sync}).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.9cm]
+  \node[box=3.2cm] (out) {\textbf{Local outbox}\\{\scriptsize queue each offline sale}};
+  \node[box=3.2cm, fill=cGate, right=of out] (stg) {\textbf{Staging buffer}\\{\scriptsize verify chunk hashes}};
+  \node[dbox=3.4cm, right=of stg] (mrg) {\textbf{Atomic merge}\\{\scriptsize all-or-nothing commit}};
+  \draw[arr] (out) -- (stg);
+  \draw[arr] (stg) -- (mrg);
+\end{tikzpicture}
+\caption{Two-stage offline sync through a staging buffer}
+\label{fig:sync}
+\end{figure}
+
+Each chunk is serialised with the RFC 8785 JSON canonicalisation scheme~\cite{rfc8785} and hashed with SHA-256. The manifest hash is the SHA-256 of all chunk hashes in order. The client and the server compute it the same way, byte for byte, so the server can prove it received exactly what the terminal sent before merging anything. Uploading a chunk twice is harmless because the insert is an upsert on (session, chunk index). During the merge, a customer created offline with a temporary ID gets a real ID first, then orders that reference that customer are remapped, then ledger entries. Stock is decremented with a compare-and-swap so two terminals cannot oversell the same item. If any reference cannot be resolved, the whole merge stops with a clear error instead of silently writing a zero.
+
+\subsubsection{M7: The AI Agent}
+\label{sec:ai}
+
+The assistant is split into a \emph{brain} and a \emph{body}. The brain is Scrutinize, our own retrieval and agent engine written in Python (FastAPI, Qdrant for hybrid vector search, PostgreSQL for observability, and a pluggable LLM client that can use OpenAI or a local model). Scrutinize decides which tool to call and with which arguments, and can search the DukaanDar knowledge base to answer ``how do I\ldots'' questions. The body is DukaanDar's AI service, which owns conversation state, executes the tools, enforces permissions and handles billing.
+
+\textbf{The pipeline.} A request is not handled by one model call but by a chain of specialised agents, each with a narrow job and its own model budget:
+
+\begin{enumerate}
+  \item \textbf{Retrieval precheck} embeds the query and scores the top three chunks. No LLM is involved; when the signal is clear this skips the gate entirely.
+  \item \textbf{Gate agent} routes the request to one of four paths: retrieval, web, hybrid or generic.
+  \item \textbf{Query rewriter agent} rewrites the request for keyword retrieval and folds in feedback from any previous failed attempt.
+  \item \textbf{Hybrid retrieval} runs dense and sparse search and fuses the rankings with reciprocal rank fusion~\cite{rrf}.
+  \item \textbf{Evidence assessor agent} decides whether the retrieved material actually contains the answer before any text is generated.
+  \item \textbf{Synthesis agent} writes the grounded answer and cites every source, calling tools through the MCP tool layer where the request requires an action.
+  \item \textbf{Citation verifier agent} traces each claim back to a source, and the \textbf{groundedness evaluator agent} scores the draft.
+  \item \textbf{Decision agent} issues a verdict and confidence. A weak citation sends the draft back for re-synthesis against the same sources; a weak answer sends it back to the rewriter; exhausted retries return the answer with an explicit low-confidence notice.
+\end{enumerate}
+
+\textbf{Harness engineering: the safety rules.} Write and destructive tools never run on the model's word alone.
+
+\begin{itemize}
+  \item \textbf{Single-use approval before financial changes.} The user sees a plain-language confirmation card, and the approval is bound to the exact arguments and cannot be replayed.
+  \item \textbf{Idempotency prevents duplicate writes on retries.} Every write carries a key generated once per user action, so a network retry cannot double a sale.
+  \item \textbf{Ask for missing prices and dates.} The agent is forbidden from inventing a value. If a price, quantity, date or customer is missing, it must ask. Dates resolve in Asia/Karachi time.
+  \item \textbf{Audit every action and screen prompt injection.} Every tool call, its arguments, who approved it and what happened is stored. Tool output --- customer names, expense notes --- is user-typed text, so it is wrapped as untrusted data and screened before it re-enters the model context.
+  \item \textbf{Client-delegated execution.} Scrutinize never calls DukaanDar directly and holds no DukaanDar secrets. It only returns a tool choice. The AI service executes it using the shopkeeper's own token, so the agent can never do more than that user could do by hand. Permissions are checked three times: in the shortlist, in the AI service, and in the core service.
+  \item \textbf{A complete tool catalog.} We mapped every function of the app (301 views, 36 controllers, 26 repositories and all core routes) into 168 tools in 18 groups, from catalog and POS to installments, reports, printing and navigation. Each tool carries a risk level and the permission it needs.
+\end{itemize}
+
+\textbf{Lowering inference cost.} Sending all 168 tool definitions on every turn would add roughly 20{,}000 tokens per turn. Shortlisting to around 25 tools and reusing cached context cuts this by about six times.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Estimated cost of one agent turn (PKR 280 per USD, 1.5x markup)}
+\label{tab:aicost}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Scenario} & \textbf{Model} & \textbf{Cost (USD)} & \textbf{Credits charged} & \textbf{About (PKR)} \\
+\midrule
+All tools, no caching & small model & 0.00333 & 70 & 1.40 \\
+Shortlisted, cached context & small model & 0.00056 & 12 & 0.23 \\
+All tools, no caching & large model & 0.0555 & 1{,}166 & 23.30 \\
+Shortlisted, cached context & large model & 0.00925 & 194 & 3.90 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With the optimised setup, a complete sale done by chat costs about 147 credits (about \rs 3) against \rs 1.50 for the same sale through the normal screens. Paying about twice as much to sell by voice is a reasonable product. The same sale on a large model without optimisation would cost roughly ninety times more, which is why shortlisting and caching are requirements, not nice-to-haves. Clarifying questions and confirmations are never charged, and failed turns are refunded.
+
+\textbf{Delivery plan for the agent.} The agent is built in phases, each testable on its own: (1) a plain chatbot grounded in the knowledge base, (2) conversation memory and read-only tools, (3) safety rails: approvals, idempotency, budgets and audit, (4) low-risk writes such as customers and expenses, (5) catalog writes, (6) POS sales and purchases, (7) the full installment lifecycle by chat, (8) the mobile app with voice input and device tools such as printing, and (9) AI billing, semantic shortlisting, model routing and an evaluation set of about 100 real shopkeeper queries. Writes are not allowed until phase 3 is complete.
+
+\subsubsection{M8: Demand Forecasting}
+
+Forecasting is the part of the project where we will investigate approaches rather than follow a fixed design. The inputs fall into two groups, and the distinction matters for what is achievable.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Forecasting input families}
+\label{tab:forecast}
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}Y@{}}
+\toprule
+\textbf{Already in our database} & \textbf{Must be brought in from outside} \\
+\midrule
+Historical sales: units per day, week and month; sales by product, shop and channel; returns and seasonality & Environment: weather, public holidays, Ramadan and Eid, local events \\
+Consumer behaviour: purchase frequency, basket size and mix, brand switching, price sensitivity & Market and competition: competitor pricing, nearby promotions, market share shifts \\
+Product and pricing: retail price history, pack and unit variants, new launches, lifecycle stage & Macroeconomic: inflation and CPI, household income, currency and import cost \\
+Stock and supply: stock on hand, vendor lead times, reorder points, supplier reliability & Promotions: discount depth and duration, advertising spend, search and social trends \\
+Outlets and POS: active shops, sell-through rate, channel mix & Demographics: population density, urban and rural split, household size, income band \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Phase one uses only the left-hand column plus calendar features. Our plan is to:
+
+\begin{enumerate}
+  \item Start with simple, explainable baselines per variant per week: a seasonal naive forecast and exponential smoothing~\cite{fpp3}.
+  \item Compare these against Prophet~\cite{prophet} and a gradient-boosted model that uses calendar features such as Ramadan, Eid and month-end salary days, which strongly affect Pakistani retail.
+  \item Address the cold-start problem, where a new shop has little history, by pooling anonymised data across shops of the same type and region. A single shop has too little history to forecast alone; this pooling is where the network effect becomes real.
+  \item Turn forecasts into something a shopkeeper can act on: reorder suggestions, low-stock warnings ahead of time, and dead-stock alerts, exposed both in reports and as an agent tool.
+\end{enumerate}
+
+We will measure accuracy with mean absolute scaled error on held-out weeks and judge usefulness by whether pilot shops act on the suggestions.
+
+\subsubsection{M9 and M10: Clients, Language and Agentic Commerce}
+
+The client strategy is now best-tool-per-platform. The Flutter prototype (about 540 Dart files and 86{,}000 lines) proved the product across all four platforms and remains the basis of the mobile app. The Windows counter has moved to the C\# and WPF client described in Section~\ref{sec:offline}, and a separate Next.js dashboard handles billing, credits and usage analytics, where real URLs, browser printing and accessibility matter more than shared code.
+
+Every client supports English, Urdu (right-to-left, Nastaliq script) and Roman Urdu. A guided tour with a spotlight overlay and a virtual cursor walks new users through creating a product, restocking, making a sale and printing a report, and a series of short tutorial videos, scripted click by click from the real app, covers the same flows for users who learn best by watching.
+
+M10 extends the tool catalog outward, as described in Section~\ref{sec:innovation}: the same permission-checked, audited interface that the shopkeeper's assistant uses becomes the interface through which an external agent can query stock and place an order.
+
+\subsection{Tools and Technologies}
+\label{sec:tech}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Technology choices: applications and data}
+\label{tab:tech-app}
+\begin{tabularx}{\textwidth}{@{}L{2.4cm}L{5.0cm}Y@{}}
+\toprule
+\textbf{Layer} & \textbf{Technology} & \textbf{Reason} \\
+\midrule
+Planning & Discord and GitHub Projects & Free, history stays saved, simple \\
+Database & Supabase, PostgreSQL, RLS, Auth & Authentication and tenant isolation \\
+Desktop & C\#, .NET 10, WPF, CommunityToolkit.Mvvm & Deterministic keyboard focus, fast editable grids, direct printer and serial access, long-term support \\
+Local storage & SQLCipher via EF Core, Windows DPAPI & Encrypted, embedded, zero-administration offline database \\
+Web & Next.js, React 19, TypeScript & Browser access, real URLs and printing \\
+Mobile & Flutter, GetX & One Android and iOS codebase \\
+Backend & Node.js 20, TypeScript, Express & Shared language across services \\
+Packaging & Velopack & Delta updates and per-user installs without admin rights \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Technology choices: AI and delivery}
+\label{tab:tech-ai}
+\begin{tabularx}{\textwidth}{@{}L{2.4cm}L{5.0cm}Y@{}}
+\toprule
+\textbf{Layer} & \textbf{Technology} & \textbf{Reason} \\
+\midrule
+AI engine & Python, FastAPI, Qdrant & Hybrid retrieval and AI tooling \\
+LLMs & OpenAI, or local Qwen via Ollama & Model choice traded off by cost and quality \\
+Infrastructure & Docker, Fly.io & Containers that scale to zero \\
+Quality & GitHub Actions, Jest, xUnit, FlaUI & CI, unit tests and keyboard-only UI automation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Most of the stack uses free or open-source tools, which is what keeps the project cost in Section~\ref{sec:cost} dominated by hosting rather than licences.
+
+\subsection{Quality, Testing and Coding Effort}
+\label{sec:quality}
+
+\begin{table}[H]
+\centering\small
+\caption{Reported quality and effort metrics}
+\label{tab:quality}
+\begin{tabularx}{\textwidth}{@{}L{6.0cm}Y@{}}
+\toprule
+\textbf{Reported metric} & \textbf{Value} \\
+\midrule
+Flutter prototype & About 86{,}000 Dart lines in 540 files \\
+Core-service unit tests & 300+ \\
+Commits, May to September 2026 & 200 \\
+Checkout time & 50~ms, down from over 1 second \\
+Mapped app structure & 301 views, 36 controllers, 26 repositories \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Testing.} The core service has over 300 unit test cases covering every service, the credit cost matrix, checkout validation and the sync pipeline (hash checking, idempotent chunks, ID remapping and concurrent commits). CI imports the real production schema into a fresh PostgreSQL 16 container, seeds fake data and runs integration tests, so production data is never touched. The C\# counter client carries its own test suite with xUnit and FluentAssertions for pricing, money handling, the key vault, canonical JSON and the sync engine, plus FlaUI automation for keyboard-only POS flows --- the paths a cashier uses hundreds of times a day and never with a mouse.
+
+\textbf{Audits that changed the design.} We review our own system regularly and record what we find:
+\begin{itemize}
+  \item A \textbf{billing audit} found the old client made about 100 API calls on every dashboard load (two per installment order) and fetched the same data twice after every login. Since each call now costs the shop credits, we removed these calls.
+  \item A \textbf{security review} of the first offline prototype found that it stored its local database in plain text and bundled a privileged database key inside the app. Both are fixed by design in the current offline build, which holds no secrets and encrypts everything.
+  \item A \textbf{race-condition review} identified risks such as two offline terminals overselling the same stock and interrupted commit acknowledgements. These drove the compare-and-swap stock update, the audit log for negative stock, and the strict commit protocol.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Project Milestones and Deliverables}
+
+\subsection{Work Completed Before the Proposal}
+
+Between May and September 2026 we built the foundation: the gateway, auth and core services, the database with RLS, credit billing, the full Flutter app across all platforms, the offline sync server pipeline with its test suite, the C\# and WPF Windows counter client (sign-in, terminal enrollment, passcode unlock, encrypted store, POS screen, hardware integration and background sync) now under testing, the AI service with a working agent loop against Scrutinize now under integration, the user knowledge base, and the 168-tool catalog. This is roughly 200 commits of work and gives us a realistic base to plan the remaining year on. The product service carve-out is specified and scheduled but not yet split out of the core service.
+
+\subsection{Timeline}
+
+Figure~\ref{fig:gantt} shows the plan for the remaining FYP period.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=1.05cm, y=0.55cm, font=\scriptsize]
+  \foreach \m [count=\i from 0] in {Oct,Nov,Dec,Jan,Feb,Mar,Apr,May,Jun} {
+    \node[font=\scriptsize\bfseries] at (\i+0.5, 0.7) {\m};
+    \draw[gray!40] (\i,0.3) -- (\i,-15.6);
+  }
+  \draw[gray!40] (9,0.3) -- (9,-15.6);
+  \node[font=\scriptsize\itshape, anchor=east] at (-0.1,0.7) {2026 to 2027};
+  \newcommand{\task}[5]{
+    \node[anchor=east, align=right, text width=5.4cm] at (-0.1,-#3) {#4};
+    \fill[#5, rounded corners=1pt] (#1,-#3-0.32) rectangle (#2,-#3+0.32);
+  }
+  \task{0}{1.5}{0.5}{C\# counter: finish testing}{cSvc}
+  \task{0.5}{3}{1.5}{C\# counter: back office, printing}{cSvc}
+  \task{0}{1.5}{2.5}{AI 1 to 2: chatbot, memory, reads}{cGate}
+  \task{1}{2.5}{3.5}{AI 3: approvals, audit, budgets}{cGate}
+  \task{2.5}{5}{4.5}{AI 4 to 7: writes, POS, qist}{cGate}
+  \task{1}{4}{5.5}{Next.js dashboard: billing, analytics}{cSvc}
+  \task{3}{6}{6.5}{Demand forecasting}{cGate}
+  \task{4}{6.5}{7.5}{Mobile app, Urdu voice input}{cSvc}
+  \task{4.5}{6.5}{8.5}{Urdu RTL, guided tour, videos}{cSvc}
+  \task{5}{6.5}{9.5}{AI 9: AI billing, evaluation}{cGate}
+  \task{5.5}{7}{10.5}{Agentic commerce prototype}{cGate}
+  \task{6}{7.5}{11.5}{Pilot with real shops, fixes}{cInk!70}
+  \task{7}{8.5}{12.5}{Hardening and security review}{cInk!70}
+  \task{8}{9}{13.5}{Final report and demo}{cInk!70}
+  \task{1.5}{3}{14.5}{Product service carve-out}{cSvc}
+  \foreach \x/\r/\t in {3/15.6/Mid evaluation, 6/15.6/Pilot start, 9/15.6/Final defence} {
+    \node[diamond, fill=brand, draw=cInk, inner sep=2pt] at (\x,-\r) {};
+    \node[font=\scriptsize, anchor=north] at (\x,-\r-0.25) {\t};
+  }
+\end{tikzpicture}
+\caption{Gantt chart for the remaining project period}
+\label{fig:gantt}
+\end{figure}
+
+\subsection{Milestones}
+
+\begin{table}[H]
+\centering\small
+\caption{Milestones and deliverables}
+\label{tab:milestones}
+\begin{tabularx}{\textwidth}{@{}L{1cm}L{2.2cm}Y@{}}
+\toprule
+\textbf{\#} & \textbf{Target} & \textbf{Deliverable} \\
+\midrule
+MS1 & Nov 2026 & C\# counter client out of testing: sells cash and installment sales with no internet, prints receipts and syncs cleanly; AI chatbot answers questions from the knowledge base \\
+MS1b & Dec 2026 & Product service split out of the core service, with the catalog hot path measured before and after \\
+MS2 & Dec 2026 & Agent remembers conversations and answers data questions with read-only tools; approval and audit system in place \\
+MS3 & Jan 2027 & \textbf{Mid evaluation.} Desktop back office at parity; Next.js dashboard live with billing and analytics; agent performs low-risk writes \\
+MS4 & Mar 2027 & Agent completes full sales and the installment lifecycle by chat; first forecasting model with reorder suggestions; mobile app beta \\
+MS5 & Apr 2027 & \textbf{Pilot start.} Urdu voice input, AI billing live, evaluation set passing; agentic commerce prototype; deployed to pilot shops \\
+MS6 & Jun 2027 & \textbf{Final defence.} Pilot results, hardened release, final report and demonstration \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Work Division}
+
+\begin{table}[H]
+\centering\small
+\caption{Work division among group members}
+\label{tab:work}
+\begin{tabularx}{\textwidth}{@{}L{3.8cm}L{3.4cm}Y@{}}
+\toprule
+\textbf{Member} & \textbf{Role} & \textbf{Responsibilities} \\
+\midrule
+Ammer Saeed & Product engineer, full-stack AI developer & System architecture, backend services (gateway, auth, core, and the product service carve-out), database and RLS, offline sync pipeline, credit billing, AI service and Scrutinize integration \\
+Abd Ur Rehman Shafique & Software developer, quality control & C\# and WPF counter client: POS and back office modules, encrypted local store, hardware integration (printers, scanner, cash drawer), test suites, CI, UI automation and release verification \\
+Danish Sohail & Web developer, UI/UX and branding & Next.js dashboard, marketing site, design system and branding, Urdu localisation, tutorial videos and pilot coordination \\
+All members & --- & Field interviews with shops, testing, documentation, final report and demonstration \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Supervision is provided by \textbf{Maajid Maqbool} (Advisor) and \textbf{Hirra Anwar} (Co-Advisor).
+
+% ---------------------------------------------------------------------------
+\section{Costing}
+\label{sec:cost}
+
+Most of the software we use is free or open source (Flutter, Node.js, PostgreSQL, Python, Qdrant). What remains is hosting, and hosting on a scale-to-zero platform behaves very differently from a fixed monthly server. This section covers both the project's own expenses and the operating economics of the product, because the second is what makes the price point in Section~4 defensible. Amounts are converted at \rs 280 per US dollar.
+
+\subsection{What the Infrastructure Costs}
+
+The backend runs on Fly.io \texttt{shared-cpu-1x} machines (1 shared CPU, 256~MB RAM) in the Singapore region, at about \$1.94 per machine per month if left running continuously. Machines auto-stop after roughly five minutes of idle time and auto-start on the next request. Three operating modes bracket the cost:
+
+\begin{table}[htbp]
+\centering\small
+\caption{Monthly infrastructure cost under three operating modes}
+\label{tab:infra}
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}L{2.6cm}L{2.2cm}Y@{}}
+\toprule
+\textbf{Mode} & \textbf{Cost (USD)} & \textbf{About (PKR)} & \textbf{What is running} \\
+\midrule
+Everything always on & \$15.52 & \rs 4{,}350 & All 8 machines stay awake around the clock \\
+Critical on, rest asleep & \$2.75 & \rs 770 & Gateway and core up 17 hours a day; everything else sleeps \\
+Everything scales to zero & under \$0.05 & \rs 15 & Nothing runs until a request arrives, then it sleeps again \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The middle row is the mode we actually run. The \textbf{API gateway and core service stay awake}, because a cashier at the counter cannot wait for a cold start. The \textbf{auth service, AI service, Scrutinize engine and its worker, Redis and Qdrant sleep until called}, because a few seconds of wake-up latency is acceptable for an AI question and unacceptable for a sale.
+
+\subsection{What One API Call Costs}
+
+The per-second rate for a gateway plus one downstream service is \$0.0000015. A request that arrives on its own, however, does not cost ten milliseconds of compute --- it costs the whole wake-up window:
+\[
+\text{Uptime} = 2\text{ s boot} + 0.01\text{ s work} + 300\text{ s idle} \approx 302\text{ s},
+\qquad
+\text{Cost} = 302 \times \$0.0000015 \approx \$0.00045 \approx \rs 0.13 .
+\]
+The same request inside a batch of ten thousand costs \$0.000603 for the whole batch, or about \textbf{\rs 0.000017 each} --- a difference of roughly \textbf{7{,}500 times} for identical work. Three forces drive this:
+
+\begin{itemize}
+  \item \textbf{The wake-up is the cost.} Ten milliseconds of real work sits inside 302 billed seconds: two seconds to boot and five minutes of idle before the machine is stopped.
+  \item \textbf{Two machines bill at once.} Every request keeps the gateway and one service awake together, so the per-second rate doubles.
+  \item \textbf{Heavy calls hold the stack.} A checkout or a full profit and loss report runs 100~ms to 1~s and keeps the machines from scaling back down.
+\end{itemize}
+
+This is precisely why the credit matrix in M5 charges by \textbf{latency class, not by millisecond}: Free 0, Very Low 0.75, Low 1.5, Medium 15 and Very High 75 credits, at a 1.5x margin over infra cost. Pricing per millisecond would be both unpredictable for the shop and wrong about where our money actually goes.
+
+\subsection{Project Expenses}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Estimated project cost over the nine-month project period}
+\label{tab:cost}
+\begin{tabularx}{\textwidth}{@{}Y L{4.8cm}r@{}}
+\toprule
+\textbf{Item} & \textbf{Basis} & \textbf{Cost (PKR)} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Cloud and services}} \\
+Fly.io hosting for backend services & about \$10 per month, 9 months & 25{,}200 \\
+Supabase Pro (database, auth, storage) & \$25 per month, 9 months & 63{,}000 \\
+Scrutinize hosting (API and worker) & about \$15 per month, 9 months & 37{,}800 \\
+LLM API usage (development and pilot) & about \$20 per month, 9 months & 50{,}400 \\
+Qdrant, Redis, Resend & Free tiers & 0 \\
+Domain names & .pk and .com & 4{,}000 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Distribution}} \\
+Code signing for the Windows installer & about \$10 per month, 12 months & 33{,}600 \\
+Google Play developer account & \$25 one-time & 7{,}000 \\
+Apple developer account & \$99 per year & 27{,}720 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Hardware for testing}} \\
+80~mm thermal receipt printer & one unit & 12{,}000 \\
+USB barcode scanner & one unit & 5{,}000 \\
+Cash drawer & one unit & 8{,}000 \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Other}} \\
+Tutorial video production & video series & 30{,}000 \\
+Field visits and pilot travel & interviews and pilot support & 20{,}000 \\
+Printing and documentation & reports and posters & 5{,}000 \\
+\midrule
+\textbf{Total} & & \textbf{328{,}720} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Cost of the final product per shop.} Because services scale to zero and the database is shared with row-level isolation, running costs grow slowly with the number of shops. As a rough guide, if infrastructure for 100 active shops costs around \$60 a month, that is under \rs 200 per shop per month, against plan revenue of \rs 500 to \rs 2{,}000. AI usage is billed separately from the same credit balance with a 50\% margin, so heavy AI users pay for their own usage. This is what makes a low price point sustainable.
+
+% ---------------------------------------------------------------------------
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{References}
+
+\bibitem{economic-survey}
+Finance Division, Government of Pakistan, \emph{Pakistan Economic Survey 2023--24}, Chapter 1: Growth and Investment, Islamabad, 2024.
+
+\bibitem{khatabook}
+Khatabook, ``Digital ledger app for small businesses,'' \url{https://khatabook.com}, accessed Sep.\ 2026.
+
+\bibitem{odoo}
+Odoo S.A., ``Odoo Point of Sale documentation,'' \url{https://www.odoo.com/documentation/}, accessed Sep.\ 2026.
+
+\bibitem{quickbooks-pos}
+Intuit Inc., ``QuickBooks Desktop Point of Sale discontinuation,'' Intuit support article, 2023.
+
+\bibitem{shopify-pos}
+Shopify Inc., ``Shopify POS,'' \url{https://www.shopify.com/pos}, accessed Sep.\ 2026.
+
+\bibitem{shopify-sidekick}
+Shopify Inc., ``Sidekick: AI-enabled commerce assistant,'' \url{https://www.shopify.com/magic}, accessed Sep.\ 2026.
+
+\bibitem{rag}
+P.~Lewis, E.~Perez, A.~Piktus, et al., ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~33, 2020.
+
+\bibitem{react}
+S.~Yao, J.~Zhao, D.~Yu, et al., ``ReAct: Synergizing reasoning and acting in language models,'' in \emph{International Conference on Learning Representations (ICLR)}, 2023.
+
+\bibitem{toolformer}
+T.~Schick, J.~Dwivedi-Yu, R.~Dess\`{i}, et al., ``Toolformer: Language models can teach themselves to use tools,'' in \emph{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~36, 2023.
+
+\bibitem{openai-tools}
+OpenAI, ``Function calling,'' OpenAI API documentation, \url{https://platform.openai.com/docs/guides/function-calling}, accessed Sep.\ 2026.
+
+\bibitem{rrf}
+G.~V.~Cormack, C.~L.~A.~Clarke, and S.~B\"{u}ttcher, ``Reciprocal rank fusion outperforms Condorcet and individual rank learning methods,'' in \emph{Proc.\ 32nd ACM SIGIR Conference}, 2009, pp.~758--759.
+
+\bibitem{localfirst}
+M.~Kleppmann, A.~Wiggins, P.~van Hardenberg, and M.~McGranaghan, ``Local-first software: You own your data, in spite of the cloud,'' in \emph{Proc.\ ACM SIGPLAN Onward!}, 2019, pp.~154--178.
+
+\bibitem{richardson}
+C.~Richardson, \emph{Microservices Patterns}. Shelter Island, NY: Manning Publications, 2018.
+
+\bibitem{prophet}
+S.~J.~Taylor and B.~Letham, ``Forecasting at scale,'' \emph{The American Statistician}, vol.~72, no.~1, pp.~37--45, 2018.
+
+\bibitem{fpp3}
+R.~J.~Hyndman and G.~Athanasopoulos, \emph{Forecasting: Principles and Practice}, 3rd ed. Melbourne: OTexts, 2021. \url{https://otexts.com/fpp3/}
+
+\bibitem{rfc8785}
+A.~Rundgren, B.~Jordan, and S.~Erdtman, ``JSON Canonicalization Scheme (JCS),'' RFC 8785, IETF, 2020.
+
+\bibitem{sqlcipher}
+Zetetic LLC, ``SQLCipher: Full database encryption for SQLite,'' \url{https://www.zetetic.net/sqlcipher/}, accessed Sep.\ 2026.
+
+\bibitem{supabase}
+Supabase Inc., ``Row Level Security,'' Supabase documentation, \url{https://supabase.com/docs/guides/database/postgres/row-level-security}, accessed Sep.\ 2026.
+
+\bibitem{sdg}
+United Nations, ``Transforming our world: The 2030 Agenda for Sustainable Development,'' A/RES/70/1, 2015.
+
+\end{thebibliography}
+
+\end{document}

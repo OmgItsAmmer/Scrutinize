@@ -15,7 +15,7 @@ _JSON_MODE_HINT = "Respond with a valid JSON object only."
 
 def _ensure_json_mode_hint(messages: list[dict[str, str]]) -> None:
     """OpenAI requires the word 'json' in messages when using json_object format."""
-    if any("json" in msg["content"].lower() for msg in messages):
+    if any("json" in str(msg.get("content") or "").lower() for msg in messages):
         return
     if messages and messages[0]["role"] == "system":
         messages[0]["content"] = f"{messages[0]['content'].rstrip()}\n\n{_JSON_MODE_HINT}"
@@ -42,19 +42,33 @@ class CloudLlmClient(BaseLlmClient):
     def generate(
         self,
         model: str,
-        system: str,
-        user: str,
+        system: str | None = None,
+        user: str | None = None,
         *,
+        messages: list[dict] | None = None,
         json_mode: bool = False,
         tools: list[dict] | None = None,
     ) -> LlmResponse:
         start_time = time.perf_counter()
 
-        messages = []
-        if system.strip():
-            messages.append({"role": "system", "content": system.strip()})
-        messages.append({"role": "user", "content": user.strip()})
-        
+        if messages is not None:
+            # Passed through untouched so the assistant/tool pairing survives.
+            messages = list(messages)
+            system = next(
+                (str(m.get("content") or "") for m in messages if m.get("role") == "system"), ""
+            )
+            user = next(
+                (str(m.get("content") or "") for m in reversed(messages) if m.get("role") == "user"),
+                "",
+            )
+        else:
+            system = system or ""
+            user = user or ""
+            messages = []
+            if system.strip():
+                messages.append({"role": "system", "content": system.strip()})
+            messages.append({"role": "user", "content": user.strip()})
+
         kwargs: dict[str, Any] = {
             "model": model,
             "messages": messages,

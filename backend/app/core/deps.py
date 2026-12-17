@@ -8,6 +8,7 @@ from sqlmodel import Session
 from app.core.config import Settings, get_settings
 from app.core.database import get_session
 from app.core.jwt_security import InvalidTokenError, decode_access_token
+from app.models.project import Project
 from app.models.user import ProjectMember, User
 from app.schemas.v2.project import ProjectContext
 from app.services.cloudinary_storage import CloudinaryStorage
@@ -22,18 +23,18 @@ from app.services.v2.mcp_manager import McpClientManager
 from app.services.v2.pipeline_orchestrator import PipelineOrchestrator
 from app.services.v2.query_rewriter import QueryRewriter
 from app.services.v2.rag_gate import RagGate
-from app.services.v2.retrieval_precheck import RetrievalPrecheck
 from app.services.v2.rag_synthesis_agent import RagSynthesisAgent
+from app.services.v2.retrieval_precheck import RetrievalPrecheck
 from app.services.v2.rrf_retriever import RrfRetriever
+from app.services.v4.burr_orchestrator import BurrOrchestrator
+from app.services.v4.citation_verifier import CitationVerifier
+from app.services.v4.evidence_assessor import EvidenceAssessor
+from app.services.v4.groundedness_evaluator import GroundednessEvaluator
+from app.services.v4.memory_manager import MemoryManager
+from app.services.v4.rag_gate import RagGate as RagGateV4
 from app.services.v5.reranker import Reranker
 from app.services.vector_store import VectorStore
 from app.services.web_search import WebSearchService
-from app.services.v4.rag_gate import RagGate as RagGateV4
-from app.services.v4.burr_orchestrator import BurrOrchestrator
-from app.services.v4.evidence_assessor import EvidenceAssessor
-from app.services.v4.citation_verifier import CitationVerifier
-from app.services.v4.groundedness_evaluator import GroundednessEvaluator
-from app.services.v4.memory_manager import MemoryManager
 
 
 def get_db_session() -> Generator[Session, None, None]:
@@ -307,6 +308,10 @@ def get_project_from_admin_key(
         if project is None:
             raise HTTPException(status_code=404, detail="Project not found.")
         return ProjectService(session).resolve_context(project, settings)
+    if not x_project_key:
+        # Explicit rather than relying on the lookup returning None for a NULL
+        # key — the guarantee should not depend on the column staying NOT NULL.
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Project-Key (admin key).")
     svc = ProjectService(session)
     project = svc.get_by_admin_key(x_project_key)
     if project is None:
@@ -343,5 +348,62 @@ def get_project_from_client_key(
     if project is None:
         raise HTTPException(status_code=401, detail="Invalid or missing X-Project-Key (client key).")
     return svc.resolve_context(project, settings)
+
+
+# ---------------------------------------------------------------------------
+# v1 custom-tool / agent auth
+# ---------------------------------------------------------------------------
+
+
+def get_v1_project(
+    project_id: UUID,
+    context: ProjectContext = Depends(get_project_from_admin_key),
+    session: Session = Depends(get_db_session),
+    origin: str | None = Header(None, alias="Origin"),
+) -> Project:
+    """Authenticate a /v1 request and resolve the project named in the path.
+
+    Mounted as a router-level dependency on ``/v1`` so that authentication is
+    the default for every route — a newly added route is authenticated by
+    omission rather than left open by omission. Routes that need the resolved
+    object re-declare this dependency; FastAPI caches it per request, so the
+    body runs only once.
+
+    The admin key is required rather than the public client key: the agent path
+    can trigger writes and must never be reachable with a browser-embeddable
+    key.
+
+    Enforcing ``context.project_id == project_id`` is the critical check. The
+    key identifies a project on its own, so without this comparison a valid key
+    for one project would grant full access to any other project's tools.
+    """
+    if context.project_id != project_id:
+        raise HTTPException(
+            status_code=403,
+            detail="The supplied project key does not grant access to this project.",
+        )
+    project = session.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    # L-06: honour the project's origin allow-list when a browser is calling.
+    #
+    # /v1 is a server-to-server path — a trusted backend sends no Origin header,
+    # so this is a no-op for the intended caller. It matters when something
+    # browser-based reaches the agent path, which should not happen: the admin
+    # key would have to be embedded in a page for it to get this far.
+    #
+    # This is defence in depth, not the real control. CORS is a browser
+    # convention and does nothing against a direct HTTP client. The actual
+    # boundary for /v1 is network-level — restrict it to the caller's egress via
+    # private networking or an edge allow-list.
+    if origin and project.allowed_origins:
+        if origin not in project.allowed_origins:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Origin '{origin}' is not permitted for this project.",
+            )
+
+    return project
 
 
